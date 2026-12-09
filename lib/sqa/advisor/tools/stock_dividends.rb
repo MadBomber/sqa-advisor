@@ -5,11 +5,15 @@ module SQA
     module Tools
       class StockDividends < RubyLLM::Tool
         include YahooFinance
+        include FmpFallback
 
         description "Get dividend information for a stock: annual dividend rate, yield, payout ratio, " \
                     "5-year average yield, ex-dividend date, and last dividend amount."
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, JNJ, KO)"
+
+        # With an FMP key this tool still answers while Yahoo is rate-limiting.
+        def self.failure_source = FmpFallback.available? ? "Stock Dividends" : "Yahoo Finance"
 
         def execute(symbol:)
           symbol = symbol.upcase.strip
@@ -41,7 +45,17 @@ module SQA
 
           JSON.generate(result)
         rescue StandardError => e
-          "Error fetching dividend info for #{symbol}: #{e.message}"
+          fallback_dividends(symbol, e)
+        end
+
+        # Dividend history from FMP after Yahoo failed, as JSON, or an error string.
+        def fallback_dividends(symbol, yahoo_error)
+          message = "Error fetching dividend info for #{symbol}: #{yahoo_error.message}"
+          return message unless FmpFallback.available?
+
+          JSON.generate({ symbol: symbol, source: FmpFallback::SOURCE, **fmp_dividends(symbol) })
+        rescue StandardError => e
+          "#{message}; FMP fallback also failed: #{e.message}"
         end
       end
     end

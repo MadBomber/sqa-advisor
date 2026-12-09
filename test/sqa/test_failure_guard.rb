@@ -6,9 +6,9 @@ class TestFailureGuard < Minitest::Test
   Guard = SQA::Advisor::FailureGuard
   RATE_LIMITED = "Error fetching stock price for HL: Failed to obtain Yahoo Finance crumb: Too Many Requests"
 
-  def guard(limit: 6)
+  def guard(limit: 6, total_limit: 12)
     @now = 0.0
-    Guard.new(limit: limit, clock: -> { @now })
+    Guard.new(limit: limit, total_limit: total_limit, clock: -> { @now })
   end
 
   # --- error_text ----------------------------------------------------------
@@ -64,12 +64,24 @@ class TestFailureGuard < Minitest::Test
     assert_nil g.refusal([:price, "HL"], "Yahoo Finance")
   end
 
-  def test_failure_limit_stops_all_calls_until_reset
+  def test_source_limit_closes_only_that_source
     g = guard(limit: 2)
+    g.record([:a], "Yahoo Finance", "Error: x")
+    g.record([:b], "Yahoo Finance", "Error: y")
+
+    assert_match(/2 Yahoo Finance calls have already failed/, g.refusal([:c], "Yahoo Finance"))
+    assert_nil g.refusal([:wiki], "Wikipedia")
+    assert_nil g.reset.refusal([:c], "Yahoo Finance")
+  end
+
+  def test_total_limit_stops_all_calls_until_reset
+    g = guard(limit: 5, total_limit: 2)
     g.record([:a], "A", "Error: x")
     g.record([:b], "B", "Error: y")
 
     assert_match(/2 tool calls have already failed/, g.refusal([:c], "C"))
+    assert_equal 2, g.failures
+    assert_equal 1, g.failures("A")
     assert_nil g.reset.refusal([:c], "C")
   end
 
@@ -108,8 +120,8 @@ class TestFailureGuard < Minitest::Test
   end
 
   def test_yahoo_tools_share_one_source
-    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::StockPrice)
-    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::StockInfo)
+    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::BalanceSheet)
+    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::IncomeStatement)
     assert_equal "Calculator", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::Calculator)
   end
 end

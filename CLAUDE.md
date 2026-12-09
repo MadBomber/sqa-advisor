@@ -19,7 +19,7 @@ Environment variables must be set before running (see `.env.example`):
 
 ## Architecture
 
-**sqa-advisor** is an agentic investment analysis CLI that wraps Claude (via RubyLLM) with 14 domain tools and produces structured Markdown investment reports.
+**sqa-advisor** is an agentic investment analysis CLI that wraps Claude (via RubyLLM) with 17 domain tools and produces structured Markdown investment reports.
 
 ### Core flow
 
@@ -35,8 +35,9 @@ bin/sqa-advisor  →  Agent#ask(input)  →  RubyLLM chat  →  Tool calls  → 
 | `lib/sqa/advisor/prompts.rb` | `SYSTEM_PROMPT` (analyst persona + 9-step report format) and `HUMAN_PREFIX` (injected before every user message) |
 | `lib/sqa/advisor/cli.rb` | The REPL behind `bin/sqa-advisor`: option parsing, banner, prompt, Ctrl+C/D handling; hides sqa's `debug_me` log unless `--debug` |
 | `lib/sqa/advisor/terminal*.rb` | `Painter` (ANSI, off when not a TTY / `NO_COLOR`), `MarkdownStream` (line-buffered Markdown renderer; tables buffered, then drawn by `Table`, which narrows the widest columns and wraps cells to fit the screen), `ToolReporter` (one `⚙ Name · args … ✓/✗` line per tool call via `Agent#around_tool_call`) |
-| `lib/sqa/advisor/failure_guard.rb` | `FailureGuard` + `GuardedTool`: the Agent hands RubyLLM tool *instances* extended with `GuardedTool` (wraps `#call`, so argument validation still runs). No same-args retry of a failed call, 120 s per-source cooldown on rate limits (Yahoo tools share one source), max `SQA_ADVISOR_FAILURE_LIMIT` (6) failures per request. Reset per `Agent#ask`; cooldowns survive resets |
-| `lib/sqa/advisor/tools/*.rb` | 14 `RubyLLM::Tool` subclasses; each declares params via `param` and implements `execute` returning a JSON string |
+| `lib/sqa/advisor/failure_guard.rb` | `FailureGuard` + `GuardedTool`: the Agent hands RubyLLM tool *instances* extended with `GuardedTool` (wraps `#call`, so argument validation still runs). No same-args retry of a failed call, 120 s per-source cooldown on rate limits (Yahoo tools share one source), max `SQA_ADVISOR_FAILURE_LIMIT` (3) failures per source and 12 overall per request, so a dead source cannot block tools on other sources. Reset per `Agent#ask`; cooldowns survive resets |
+| `lib/sqa/advisor/price_stats.rb`, `risk_stats.rb` | Pure functions over stored daily rows: quote-style stats (52-week range, average volume, trailing returns) and risk stats (`SQA::RiskManager` drawdown/Sharpe/Sortino/Calmar/VaR, beta, ATR stop) |
+| `lib/sqa/advisor/tools/*.rb` | 17 `RubyLLM::Tool` subclasses (plus the `YahooFinance`, `PriceHistory` and `FmpFallback` mixins); each declares params via `param` and implements `execute` returning a JSON string |
 | `lib/sqa/advisor/tools/yahoo_finance.rb` | Shared mixin included by financial tools — handles Yahoo Finance cookie/crumb acquisition with module-level Mutex cache (30-min TTL) |
 
 ### Tool pattern
@@ -67,8 +68,10 @@ In dev bundle mode `Gemfile.local` loads the `sqa` gem from `path: "../sqa"`; th
 
 ### Price data
 
-Daily price history comes from SQA's market store (`sqa.db` in `SQA_DATA_DIR`), not from a per-call fetch. `StockTechnicalAnalysis` and `StrategyLab` include `Tools::PriceHistory` (`lib/sqa/advisor/tools/price_history.rb`), whose `price_history(symbol, range:)` refreshes the ticker through `SQA::Stock` and then reads the stored rows. A ticker keeps the source it was first stored with; new tickers default to `:yahoo_finance`. So running the agent **writes to `sqa.db`**.
+Daily price history comes from SQA's market store (`sqa.db` in `SQA_DATA_DIR`), not from a per-call fetch. `StockTechnicalAnalysis`, `StrategyLab`, `RiskMetrics`, `Indicator` and `StockPrice` (fallback only) include `Tools::PriceHistory` (`lib/sqa/advisor/tools/price_history.rb`), whose `price_history(symbol, range:)` refreshes the ticker through `SQA::Stock` and then reads the stored rows. A ticker keeps the source it was first stored with; a ticker with no stored rows counts as new, whatever an earlier failed fetch recorded. New tickers use `:fmp` when `FMP_API_KEY` is set, else `:yahoo_finance`; `SQA::Stock` then tries its `FALLBACK_SOURCES` (Yahoo, then Alpha Vantage) and records whichever source answered. `sqa-advisor --preload SYMBOLS|FILE` (`Preloader`) fills the store ahead of time; with `--refetch` (`mode: :refetch`) it downloads each history again into a scratch store and swaps it in only if longer. So running the agent **writes to `sqa.db`**.
 
-Live quotes, fundamentals, dividends, recommendations and news (`StockPrice`, `StockInfo`, the statement tools, ...) still call Yahoo directly through the `YahooFinance` mixin — the store holds daily bars only.
+Live quotes, fundamentals, dividends, recommendations and news (`StockPrice`, `StockInfo`, the statement tools, ...) call Yahoo directly through the `YahooFinance` mixin. After a 429 the mixin refuses Yahoo calls for 120 s (`YahooFinance.rate_limited!`). Fallbacks: `StockPrice` rebuilds its quote from stored bars (`PriceStats`); `StockInfo` and `StockDividends` use `SQA::FMP` via `FmpFallback` when `FMP_API_KEY` is set. Tools with a fallback define `self.failure_source`, so `FailureGuard` does not close them along with the Yahoo-only tools. The statement, recommendation and news tools have no fallback.
+
+`Indicator` builds its catalog by reflecting on `SQA::TAI`'s method signatures: any indicator whose positional inputs are open/high/low/close/volume series is runnable (131 of 134; `beta`, `correl`, `mavp` need two series). Multi-output names come from `Indicator::OUTPUTS`. The CLI hides `sqa`'s `Kernel#warn` output during tool runs unless `--debug`.
 
 `test/test_helper.rb` points `SQA.config.data_dir` at a temp directory and sets `lazy_update`, so tests never touch the real database or the network. Stub `price_history` (or `market_store` / `refresh_prices`) in tool tests.

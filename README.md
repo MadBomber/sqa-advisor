@@ -5,9 +5,13 @@ An AI-powered investment advisor that combines Claude (via [RubyLLM](https://git
 ## Features
 
 - **Conversational REPL** — interactive `sqa-advisor` CLI with readline history
-- **14 financial tools** automatically selected and invoked by the LLM:
+- **17 tools** automatically selected and invoked by the LLM:
   - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment
-  - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, and strategy signals via SQA's 150+ TA-Lib indicators
+  - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, strategy signals, and 52-week range / trailing returns
+  - Any of ~130 TA-Lib indicators by name, including candlestick patterns (`Indicator`)
+  - Risk metrics via `SQA::RiskManager`: volatility, max drawdown, Sharpe/Sortino/Calmar, VaR/CVaR, beta vs a benchmark, ATR stop (`RiskMetrics`)
+  - Strategy backtests with validation via `SQA::Lab` (`StrategyLab`)
+  - When Yahoo Finance is rate-limiting: prices from SQA's stored daily bars, company info and dividends from Financial Modeling Prep (with `FMP_API_KEY`)
   - Utilities: currency conversion, calculator, date parsing, Wikipedia, web search
 - **Structured 9-section reports** — Company Overview → Technical Analysis → Investment Recommendation
 - **Multi-provider LLM support** — defaults to Claude, switchable to OpenAI via env var
@@ -76,6 +80,35 @@ You: compare MSFT and GOOGL on cash flow
 You: what is NVDA's RSI and is it overbought?
 You: reset
 ```
+
+### Preloading a watchlist
+
+The technical, indicator, risk and strategy tools read daily bars from SQA's
+local store (`sqa.db`). A ticker the store has never held must be downloaded
+first, and that fails when every price source is refusing requests. Preload
+the tickers you follow while the sources are answering; after that each one
+needs only a small daily update, and the local tools keep working through an
+outage:
+
+```bash
+sqa-advisor --preload PAAS HL AG SLV
+sqa-advisor --preload watchlist.txt     # symbols separated by spaces, commas or newlines; '#' comments
+```
+
+Each ticker is tried on FMP (with `FMP_API_KEY`), then Yahoo Finance, then
+Alpha Vantage (with `ALPHAVANTAGE_API_KEY`; free keys get ~100 days of
+history and 25 requests a day). The exit status is 1 if any ticker failed.
+
+A ticker keeps the source it was first stored from. To replace a short
+history (say, 100 days from Alpha Vantage while Yahoo was blocked) with a
+full one once Yahoo answers again, add `--refetch`:
+
+```bash
+sqa-advisor --preload --refetch PAAS HL AG SLV
+```
+
+Each history is downloaded again into a scratch store and replaces the stored
+one only if it is longer, so a failed or short refetch never loses bars.
 
 ### Programmatic use
 

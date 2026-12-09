@@ -30,9 +30,27 @@ module SQA
         @auth_at   = nil
         @mutex     = Mutex.new
 
+        # Seconds Yahoo is left alone after it answers "Too Many Requests".
+        RATE_LIMIT_COOLDOWN = 120
+
+        @blocked_until = nil
+
         class << self
-          attr_accessor :cookie, :crumb, :auth_at
+          attr_accessor :cookie, :crumb, :auth_at, :blocked_until
           attr_reader   :mutex
+
+          # Records a rate-limit answer; calls fail fast until the cooldown ends.
+          def rate_limited!(now = Time.now)
+            self.blocked_until = now + RATE_LIMIT_COOLDOWN
+          end
+
+          # @raise [RuntimeError] while a rate-limit cooldown is running
+          def check_rate_limit!(now = Time.now)
+            wait = blocked_until && (blocked_until - now)
+            return unless wait&.positive?
+
+            raise "Yahoo Finance is rate-limiting requests (Too Many Requests); not retrying for #{wait.ceil}s"
+          end
         end
 
         def cookie_and_crumb
@@ -55,6 +73,7 @@ module SQA
         def quote_summary(symbol, modules)
           mods    = Array(modules).join(",")
           encoded = URI.encode_uri_component(symbol)
+          YahooFinance.check_rate_limit!
           cookie, crumb = cookie_and_crumb
 
           response = HTTParty.get(
@@ -75,7 +94,12 @@ module SQA
             )
           end
 
-          raise "HTTP #{response.code} from Yahoo Finance" unless response.success?
+          status = response.code
+          if status == 429
+            YahooFinance.rate_limited!
+            raise "HTTP 429 Too Many Requests from Yahoo Finance"
+          end
+          raise "HTTP #{status} from Yahoo Finance" unless response.success?
 
           body = JSON.parse(response.body)
           err  = body.dig("quoteSummary", "error")
@@ -88,6 +112,7 @@ module SQA
         end
 
         def search_news(symbol, count: 10)
+          YahooFinance.check_rate_limit!
           cookie, crumb = cookie_and_crumb
 
           response = HTTParty.get(
@@ -162,6 +187,7 @@ module SQA
             -H "Referer: https://finance.yahoo.com" \
             "https://query2.finance.yahoo.com/v1/test/getcrumb" 2>&1`.strip
 
+          YahooFinance.rate_limited! if crumb.include?("Too Many")
           raise "Failed to obtain Yahoo Finance crumb: #{crumb}" \
             if crumb.empty? || crumb.include?("Too Many") || crumb.include?("error") || crumb.length > 60
 

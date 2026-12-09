@@ -47,11 +47,37 @@ class TestPriceHistory < Minitest::Test
     assert_match(/unknown range 'ytd'/, assert_raises(ArgumentError) { @host.range_start("ytd", TODAY) }.message)
   end
 
-  def test_price_source_keeps_the_stored_source_and_defaults_to_yahoo
-    seed("aapl", :fmp, [row("2026-06-29", 100.0)])
+  def test_price_source_keeps_the_stored_source_and_defaults_for_new_tickers
+    seed("aapl", :yahoo_finance, [row("2026-06-29", 100.0)])
 
-    assert_equal :fmp, @host.price_source("AAPL")
-    assert_equal :yahoo_finance, @host.price_source("NOPE")
+    assert_equal :yahoo_finance, @host.price_source("AAPL")
+    assert_equal @host.new_ticker_source, @host.price_source("NOPE")
+  end
+
+  def test_a_stored_ticker_without_rows_is_new
+    @store.save_stock(ticker: "paas", source: :yahoo_finance)
+
+    assert_equal @host.new_ticker_source, @host.price_source("PAAS")
+  end
+
+  def test_new_tickers_prefer_fmp_when_a_key_is_set
+    assert_equal :fmp, @host.new_ticker_source({ "FMP_API_KEY" => "k" })
+    assert_equal :yahoo_finance, @host.new_ticker_source({ "FMP_API_KEY" => "" })
+    assert_equal :yahoo_finance, @host.new_ticker_source({})
+  end
+
+  def test_within_range_counts_back_from_the_last_row
+    rows = [row("2025-01-02", 1.0), row("2026-03-02", 2.0), row("2026-06-01", 3.0)]
+
+    assert_equal(%w[2026-03-02 2026-06-01], @host.within_range(rows, "6mo").map { it["timestamp"] })
+    assert_equal rows, @host.within_range(rows, "max")
+    assert_equal [], @host.within_range([], "1y")
+  end
+
+  def test_at_least_a_year_widens_short_ranges_only
+    assert_equal "1y", @host.at_least_a_year("3mo")
+    assert_equal "2y", @host.at_least_a_year("2y")
+    assert_equal "max", @host.at_least_a_year("max")
   end
 
   def test_complete_rows_drops_rows_missing_a_price

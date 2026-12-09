@@ -2,6 +2,7 @@
 
 require "optparse"
 require "readline"
+require "stringio"
 
 module SQA
   module Advisor
@@ -23,18 +24,25 @@ module SQA
       end
 
       def parse_options(argv)
-        opts   = { model: @env.fetch("SQA_ADVISOR_MODEL", DEFAULT_MODEL), debug: false, color: color_terminal? }
+        opts   = { model: @env.fetch("SQA_ADVISOR_MODEL", DEFAULT_MODEL), debug: false, preload_mode: :update,
+                   color: color_terminal? }
         parser = option_parser(opts)
         parser.parse!(argv)
-        opts.merge(help: parser.to_s)
+        opts.merge(help: parser.to_s, args: argv)
       end
 
       # A declarative list of switches, all writing into the options hash.
       # :reek:FeatureEnvy :reek:TooManyStatements
       def option_parser(opts)
-        parser = OptionParser.new("Usage: sqa-advisor [options]")
+        parser = OptionParser.new("Usage: sqa-advisor [options]\n       sqa-advisor --preload SYMBOLS|FILE ...")
         parser.on("-m", "--model MODEL", "LLM model (default: #{opts[:model]})") { |model| opts[:model] = model }
         parser.on("-d", "--debug", "Show sqa's internal API error log") { opts[:debug] = true }
+        parser.on("-p", "--preload", "Store daily bars for the symbols (or files of symbols) given, then exit") do
+          opts[:action] = :preload
+        end
+        parser.on("--refetch", "With --preload: download whole histories again, keeping them only if longer") do
+          opts[:preload_mode] = :refetch
+        end
         parser.on("--[no-]color", "Force color on or off") { |color| opts[:color] = color }
         parser.on("-v", "--version", "Print the version") { opts[:action] = :version }
         parser.on("-h", "--help", "Show this help") { opts[:action] = :help }
@@ -46,8 +54,28 @@ module SQA
         case options[:action]
         when :help    then say(options[:help])
         when :version then say("sqa-advisor #{VERSION}")
+        when :preload then preload(Preloader.symbols(options[:args]))
         else start_session
         end
+      end
+
+      # Stores daily bars for each symbol, one status line per symbol.
+      #
+      # @param symbols [Array<String>]
+      # @param preloader [Preloader] injectable for tests
+      # @return [Integer] 0 when every symbol has bars stored, else 1
+      def preload(symbols, preloader: Preloader.new(mode: options[:preload_mode]))
+        return usage_error("--preload needs symbols or a file of symbols") if symbols.empty?
+
+        $DEBUG_ME = options[:debug] # sqa logs each API error unless this is off
+        results   = quietly { preloader.run(symbols) { say(@paint.call(it.line, it.ok? ? :green : :red)) } }
+        results.all?(&:ok?) ? 0 : 1
+      end
+
+      # @return [Integer] exit status 2
+      def usage_error(message)
+        @err.puts(message, options[:help])
+        2
       end
 
       def banner
@@ -114,8 +142,20 @@ module SQA
         reporter = Terminal::ToolReporter.new(out: @out, painter: @paint)
         Agent.new(model: options[:model]).around_tool_call do |tool_call, &run|
           @stream&.flush
-          reporter.report(tool_call, &run)
+          reporter.report(tool_call) { quietly(&run) }
         end
+      end
+
+      # sqa reports fetch fallbacks with Kernel#warn; that belongs in the tool
+      # result, not on screen mid-answer. Shown with --debug.
+      def quietly
+        return yield if options[:debug]
+
+        original = $stderr
+        $stderr  = StringIO.new
+        yield
+      ensure
+        $stderr = original if original
       end
 
       def repl

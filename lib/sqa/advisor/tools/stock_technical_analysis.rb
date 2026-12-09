@@ -56,7 +56,9 @@ module SQA
                     "(150+ indicators). Returns RSI, SMA, EMA, MACD, Bollinger Bands, ATR, " \
                     "Stochastic, OBV, market regime detection, strategy signals (RSI/MACD/SMA), " \
                     "and an AI-synthesized short-term prediction. Daily bars come from the local " \
-                    "SQA market store; `as_of` is the date of the latest bar used."
+                    "SQA market store; `as_of` is the date of the latest bar used. Also returns " \
+                    "price_statistics: last close, 52-week high/low and distance from each, average " \
+                    "volume, and 1m/3m/6m/YTD/1y returns."
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
         param :range,
@@ -65,10 +67,11 @@ module SQA
 
         def execute(symbol:, range: "6mo")
           symbol = symbol.upcase.strip
-          rows   = price_history(symbol, range: range)
+          year   = price_history(symbol, range: at_least_a_year(range))
+          rows   = within_range(year, range)
           return "Insufficient price history for technical analysis (#{rows.size} bars; need #{MIN_BARS}+)." if rows.size < MIN_BARS
 
-          JSON.generate(analysis(symbol, rows))
+          JSON.generate(analysis(symbol, rows).merge(price_statistics: PriceStats.summary(year)))
         rescue StandardError => e
           "Error performing technical analysis for #{symbol}: #{e.message}"
         end

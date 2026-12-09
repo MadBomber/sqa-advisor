@@ -24,7 +24,7 @@ FLOG_FAIL_THRESHOLD = 50.0
 # These are data-extraction execute methods whose Flog score reflects
 # the number of fields fetched, not logical complexity.
 FLOG_EXCEPTIONS = %w[
-  SQA::Advisor::Tools::StockPrice#execute
+  SQA::Advisor::Tools::StockPrice#live_quote
   SQA::Advisor::Tools::StockInfo#execute
   SQA::Advisor::Tools::StockRecommendations#execute
   SQA::Advisor::Tools::StockDividends#execute

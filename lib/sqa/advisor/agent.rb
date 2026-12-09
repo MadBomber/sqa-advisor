@@ -14,6 +14,8 @@ module SQA
         SQA::Advisor::Tools::StockNewsSentiment,
         SQA::Advisor::Tools::StockTechnicalAnalysis,
         SQA::Advisor::Tools::StrategyLab,
+        SQA::Advisor::Tools::RiskMetrics,
+        SQA::Advisor::Tools::Indicator,
         SQA::Advisor::Tools::CurrencyConverter,
         SQA::Advisor::Tools::Calculator,
         SQA::Advisor::Tools::DateTool,

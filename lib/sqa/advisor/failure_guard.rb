@@ -13,12 +13,16 @@ module SQA
     # - a call that failed is not repeated with the same arguments in the
     #   same request;
     # - a rate-limited source is closed for COOLDOWN seconds, across requests;
-    # - after `limit` failed calls in one request, no more tool calls run.
+    # - after `limit` failed calls to one source in a request, that source's
+    #   tools are refused for the rest of the request; other sources still run,
+    #   so a Yahoo outage cannot block Wikipedia or web search;
+    # - after `total_limit` failed calls of any kind, no more tool calls run.
     #
     # A refused call returns a "Refused: ..." string the model reads as the
     # tool's result, telling it to answer with the data it already has.
     class FailureGuard
-      DEFAULT_LIMIT = 6
+      DEFAULT_LIMIT       = 3  # failed calls per source, per request
+      DEFAULT_TOTAL_LIMIT = 12 # failed calls of any source, per request
       COOLDOWN      = 120 # seconds
       RATE_LIMITED  = /too many requests|\b429\b|rate[- ]?limit/i
       ERROR_TEXT    = /\A\s*(error\b|refused:|[\w ]{0,40}\berror:)/i
@@ -41,22 +45,30 @@ module SQA
         nil
       end
 
-      attr_reader :limit, :failures
+      attr_reader :limit, :total_limit
 
       def initialize(limit: Integer(ENV.fetch("SQA_ADVISOR_FAILURE_LIMIT", DEFAULT_LIMIT)),
+                     total_limit: DEFAULT_TOTAL_LIMIT,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-        @limit     = limit
-        @clock     = clock
-        @cooldowns = {}
-        @failed    = {}
-        @failures  = 0
+        @limit       = limit
+        @total_limit = total_limit
+        @clock       = clock
+        @cooldowns   = {}
+        @failed      = {}
+        @by_source   = Hash.new(0)
       end
 
       # Start a new request. Cooldowns are kept: a rate limit outlives a question.
       def reset
-        @failed   = {}
-        @failures = 0
+        @failed    = {}
+        @by_source = Hash.new(0)
         self
+      end
+
+      # @param source [String, nil] one source's count, or every source's when nil
+      # @return [Integer] failed calls in this request
+      def failures(source = nil)
+        source ? @by_source[source] : @by_source.values.sum
       end
 
       # Runs the block unless the call is refused; records a failed result.
@@ -76,10 +88,18 @@ module SQA
                  "Do not call #{source} tools again in this request; answer with the data you have and " \
                  "tell the user which data was unavailable."
         end
-        return nil if failures < limit
+        limit_refusal(source)
+      end
 
-        "Refused: #{limit} tool calls have already failed in this request. Stop calling tools and answer " \
-          "with the data you have, stating plainly which data was unavailable."
+      # @return [String, nil] a refusal once the source's or the request's failure limit is reached
+      def limit_refusal(source)
+        if failures >= total_limit
+          "Refused: #{total_limit} tool calls have already failed in this request. Stop calling tools " \
+            "and answer with the data you have, stating plainly which data was unavailable."
+        elsif failures(source) >= limit
+          "Refused: #{limit} #{source} calls have already failed in this request. Do not call #{source} " \
+            "tools again; other tools may still work."
+        end
       end
 
       def record(signature, source, result)
@@ -87,7 +107,7 @@ module SQA
         return self unless reason && !reason.start_with?("Refused:")
 
         @failed[signature] = reason.strip
-        @failures += 1
+        @by_source[source] += 1
         @cooldowns[source] = @clock.call + COOLDOWN if reason.match?(RATE_LIMITED)
         self
       end
@@ -107,8 +127,11 @@ module SQA
         tool.extend(self)
       end
 
-      # Tools sharing the Yahoo mixin share Yahoo's rate limit.
+      # Tools sharing the Yahoo mixin share Yahoo's rate limit, unless the tool
+      # names its own source (`self.failure_source`) because it has a fallback
+      # that still works while Yahoo is rate-limiting.
       def self.source_for(klass)
+        return klass.failure_source if klass.respond_to?(:failure_source)
         return "Yahoo Finance" if klass.include?(Tools::YahooFinance)
 
         klass.name.split("::").last.gsub(/(?<=[a-z])(?=[A-Z])/, " ")

@@ -5,12 +5,16 @@ module SQA
     module Tools
       class StockInfo < RubyLLM::Tool
         include YahooFinance
+        include FmpFallback
 
         description "Get comprehensive company information for a stock: business description, " \
                     "sector, industry, country, employees, website, and key financial metrics " \
                     "(revenue growth, margins, ROE, debt/equity, current ratio)."
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
+
+        # With an FMP key this tool still answers while Yahoo is rate-limiting.
+        def self.failure_source = FmpFallback.available? ? "Stock Info" : "Yahoo Finance"
 
         # rubocop:disable-next Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
         def execute(symbol:)
@@ -48,7 +52,17 @@ module SQA
 
           JSON.generate(result)
         rescue StandardError => e
-          "Error fetching company info for #{symbol}: #{e.message}"
+          fallback_info(symbol, e)
+        end
+
+        # Company profile from FMP after Yahoo failed, as JSON, or an error string.
+        def fallback_info(symbol, yahoo_error)
+          message = "Error fetching company info for #{symbol}: #{yahoo_error.message}"
+          return message unless FmpFallback.available?
+
+          JSON.generate({ symbol: symbol, source: FmpFallback::SOURCE, **fmp_company(symbol) })
+        rescue StandardError => e
+          "#{message}; FMP fallback also failed: #{e.message}"
         end
 
         private

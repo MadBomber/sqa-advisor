@@ -5,22 +5,56 @@ module SQA
     module Tools
       class StockPrice < RubyLLM::Tool
         include YahooFinance
+        include PriceHistory
 
         description "Get the current stock price and key market metrics for a ticker symbol. " \
-                    "Returns price, change, volume, market cap, 52-week range, P/E ratio, beta, and EPS."
+                    "Returns price, change, volume, market cap, 52-week range, P/E ratio, beta, and EPS. " \
+                    "If the live quote is unavailable, returns the same price statistics computed from " \
+                    "SQA's stored daily bars (last close, 52-week range, average volume, trailing returns)."
+
+        NO_LIVE_FIELDS = "Market cap, P/E, EPS, beta and intraday prices need the live quote and are not " \
+                         "included; the price is the last stored daily close, not a live price."
+
+        # Failures of this tool do not close the Yahoo source in FailureGuard:
+        # it answers from the market store when Yahoo is rate-limiting.
+        def self.failure_source = "Stock Price"
+
+        def execute(symbol:)
+          symbol = symbol.upcase.strip
+          JSON.generate(live_quote(symbol))
+        rescue StandardError => e
+          stored_quote(symbol, e)
+        end
+
+        # The quote rebuilt from stored daily bars, as JSON, or an error string.
+        #
+        # @param symbol [String]
+        # @param live_error [Exception] why the live quote failed
+        # @return [String]
+        def stored_quote(symbol, live_error)
+          rows = price_history(symbol, range: "1y")
+          raise "no stored daily bars" if rows.empty?
+
+          JSON.generate({ symbol: symbol, source: "SQA market store (daily bars)",
+                          live_quote_error: live_error.message, **PriceStats.summary(rows), note: NO_LIVE_FIELDS })
+        rescue StandardError => e
+          "Error fetching stock price for #{symbol}: #{live_error.message}; " \
+          "stored price history is also unavailable: #{e.message}"
+        end
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL, BRK-B)"
 
+        private
+
         # rubocop:disable-next Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
-        def execute(symbol:)
-          symbol = symbol.upcase.strip
+        def live_quote(symbol)
           data   = quote_summary(symbol, %w[price summaryDetail defaultKeyStatistics])
 
           price  = data["price"]              || {}
           detail = data["summaryDetail"]      || {}
           stats  = data["defaultKeyStatistics"] || {}
 
-          result = {
+          {
             symbol: symbol,
             name: price["shortName"] || price["longName"],
             currency: price["currency"],
@@ -46,10 +80,6 @@ module SQA
             price_to_book: raw_value(stats,  "priceToBook")&.then { |v| v.round(2) },
             timestamp: Time.now.utc.strftime("%Y-%m-%d %H:%M UTC")
           }.compact
-
-          JSON.generate(result)
-        rescue StandardError => e
-          "Error fetching stock price for #{symbol}: #{e.message}"
         end
       end
     end

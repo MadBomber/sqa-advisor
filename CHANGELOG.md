@@ -1,4 +1,38 @@
 ## [Unreleased]
+- `--preload --refetch` downloads each ticker's whole history again,
+  starting from the new-ticker source, and replaces the stored history
+  only if the new one is longer -- e.g. to swap 100 Alpha Vantage days
+  for Yahoo's full history once Yahoo answers again.
+- New `sqa-advisor --preload SYMBOLS|FILE ...` stores daily bars for a
+  watchlist ahead of time, one status line per ticker, so the local tools
+  work later even if every price source is refusing requests.
+- `FailureGuard` now limits failures per source (3) with a backstop of 12
+  per request; a Yahoo outage no longer blocks Wikipedia or web search.
+- A ticker with a stored record but no price rows is treated as new, so a
+  failed earlier fetch no longer pins it to that source.
+- The system prompt no longer lets the model promise a rate limit will end
+  in two minutes; it suggests `--preload` instead.
+- New `RiskMetrics` tool (`SQA::RiskManager` over stored bars): total and
+  annualized return, volatility, max drawdown with dates, Sharpe/Sortino/
+  Calmar, 1-day 95% VaR/CVaR, beta and correlation vs a benchmark (SPY by
+  default), and a 2x ATR(14) stop level.
+- New `Indicator` tool: any of 131 TA-Lib indicators from `sqa-tai` by name,
+  with options (e.g. `{"period": 20}`), dated latest values, named
+  multi-output series, and recent hits for candlestick patterns; `list`
+  shows every indicator and its options.
+- `StockPrice` falls back to a quote computed from SQA's stored daily bars
+  (last close, day change, 52-week high/low with dates and distance,
+  3-month average volume, 1m/3m/6m/YTD/1y returns) when Yahoo fails.
+- `StockTechnicalAnalysis` adds the same `price_statistics`, always over at
+  least a year of bars, whatever analysis range is requested.
+- `StockInfo` and `StockDividends` fall back to Financial Modeling Prep
+  (`SQA::FMP`) when Yahoo fails and `FMP_API_KEY` is set.
+- New tickers are fetched from FMP first when `FMP_API_KEY` is set (Yahoo
+  as `SQA::Stock`'s own fallback), instead of Yahoo with no alternative.
+- After a Yahoo 429 the Yahoo mixin refuses calls for 120 s, so tools with
+  a fallback switch to it immediately; those tools are no longer closed by
+  `FailureGuard` together with the Yahoo-only tools.
+- The CLI hides `sqa`'s `warn` output during tool runs unless `--debug`.
 - `StockTechnicalAnalysis` and `StrategyLab` now read daily bars from SQA's
   market store (`sqa.db` in `SQA_DATA_DIR`) through the new `PriceHistory`
   mixin instead of fetching a Yahoo chart per call. `SQA::Stock` refreshes
