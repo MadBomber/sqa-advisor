@@ -23,15 +23,18 @@ module SQA
         SQA::Advisor::Tools::WebSearch
       ].freeze
 
-      def initialize(model: ENV.fetch("SQA_ADVISOR_MODEL", "claude-sonnet-4-6"))
+      # @param mcp [McpServers] servers whose tools join the built-in ones;
+      #   the caller owns them and closes them (McpServers#close)
+      def initialize(model: ENV.fetch("SQA_ADVISOR_MODEL", "claude-sonnet-4-6"), mcp: McpServers.new([]))
         configure_ruby_llm
-        @model               = model
-        @callbacks           = []
-        @failure_guard       = FailureGuard.new
-        @chat                = build_chat
+        @model         = model
+        @mcp           = mcp
+        @callbacks     = []
+        @failure_guard = FailureGuard.new
+        @chat          = build_chat
       end
 
-      attr_reader :failure_guard
+      attr_reader :failure_guard, :mcp
 
       # Every user request starts with a fresh strategy-evaluation budget and failure count.
       def ask(input, &)
@@ -75,16 +78,20 @@ module SQA
       end
 
       # Tool instances routed through the FailureGuard (see failure_guard.rb).
+      # MCP tools count their failures against their server.
       def guarded_tools
-        TOOLS.map { |klass| GuardedTool.wrap(klass.new, @failure_guard) }
+        TOOLS.map { |klass| GuardedTool.wrap(klass.new, @failure_guard) } +
+          @mcp.tools.map { |server, tool| GuardedTool.wrap(tool, @failure_guard, source: "#{server} (MCP)") }
+      end
+
+      def system_message
+        timestamp = Time.now.utc.strftime("%A, %B %d, %Y %H:%M UTC")
+        [SQA::Advisor::Prompts::SYSTEM_PROMPT, @mcp.instructions, "Today is #{timestamp}."].compact.join("\n\n")
       end
 
       def build_chat
-        timestamp  = Time.now.utc.strftime("%A, %B %d, %Y %H:%M UTC")
-        system_msg = "#{SQA::Advisor::Prompts::SYSTEM_PROMPT}\n\nToday is #{timestamp}."
-
         chat = RubyLLM.chat(model: @model)
-                      .with_instructions(system_msg)
+                      .with_instructions(system_message)
                       .with_tools(*guarded_tools)
 
         @callbacks.each { |hook, cb| chat.public_send(hook, &cb) }

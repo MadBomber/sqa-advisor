@@ -122,8 +122,12 @@ module SQA
     # call passes through the agent's FailureGuard. Wraps #call rather than
     # #execute so RubyLLM still validates arguments against execute's signature.
     module GuardedTool
-      def self.wrap(tool, guard)
+      # @param source [String, nil] the source the tool's failures count
+      #   against. MCP tools all share
+      #   one class, so they pass their server's name.
+      def self.wrap(tool, guard, source: source_for(tool.class))
         tool.instance_variable_set(:@failure_guard, guard)
+        tool.instance_variable_set(:@failure_source, source)
         tool.extend(self)
       end
 
@@ -138,8 +142,8 @@ module SQA
       end
 
       def call(tool_call: nil, **arguments)
-        signature = [self.class.name, arguments.transform_keys(&:to_s).sort]
-        @failure_guard.run(signature, GuardedTool.source_for(self.class)) { super }
+        signature = [name, arguments.transform_keys(&:to_s).sort]
+        @failure_guard.run(signature, @failure_source) { super }
       end
     end
   end

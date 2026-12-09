@@ -1,4 +1,11 @@
 ## [Unreleased]
+- MCP servers: tools from the servers listed in
+  `~/.config/sqa-advisor/mcp.yml` join the
+  advisor's own, named `<server>_<tool>`, with no restrictions. Built for
+  Peekaboo, whose browser tool reads sites in the user's logged-in Chrome.
+  Uses RubyLLM's built-in MCP client, so `ruby_llm >= 2.2.3` is required.
+  New `--mcp-config PATH` and `--no-mcp` options; the banner names the
+  servers that started.
 - `--preload --refetch` downloads each ticker's whole history again,
   starting from the new-ticker source, and replaces the stored history
   only if the new one is longer -- e.g. to swap 100 Alpha Vantage days

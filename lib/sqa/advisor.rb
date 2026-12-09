@@ -20,6 +20,7 @@ require_relative "advisor/risk_stats"
 Dir[File.join(__dir__, "advisor", "tools", "*.rb")].each { |f| require f }
 
 require_relative "advisor/failure_guard"
+require_relative "advisor/mcp_servers"
 require_relative "advisor/preloader"
 require_relative "advisor/agent"
 require_relative "advisor/terminal"

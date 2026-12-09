@@ -21,11 +21,12 @@ module SQA
         @paint   = Terminal::Painter.new(enabled: options[:color])
         @agent   = nil
         @stream  = nil
+        @mcp     = nil
       end
 
       def parse_options(argv)
         opts   = { model: @env.fetch("SQA_ADVISOR_MODEL", DEFAULT_MODEL), debug: false, preload_mode: :update,
-                   color: color_terminal? }
+                   color: color_terminal?, mcp_config: McpServers.config_path(@env) }
         parser = option_parser(opts)
         parser.parse!(argv)
         opts.merge(help: parser.to_s, args: argv)
@@ -43,6 +44,8 @@ module SQA
         parser.on("--refetch", "With --preload: download whole histories again, keeping them only if longer") do
           opts[:preload_mode] = :refetch
         end
+        parser.on("--mcp-config PATH", "MCP servers file (default: #{opts[:mcp_config]})") { |path| opts[:mcp_config] = path }
+        parser.on("--no-mcp", "Start no MCP servers") { opts[:mcp_config] = nil }
         parser.on("--[no-]color", "Force color on or off") { |color| opts[:color] = color }
         parser.on("-v", "--version", "Print the version") { opts[:action] = :version }
         parser.on("-h", "--help", "Show this help") { opts[:action] = :help }
@@ -81,6 +84,7 @@ module SQA
       def banner
         box([["SQA Advisor  ·  AI Investment Analyst", :bold, :white],
              ["Model: #{options[:model]}"],
+             *[@mcp&.banner_line].compact.map { [it] },
              ["Commands: reset · exit   (Ctrl+C stops an answer, Ctrl+D quits)", :dim]])
       end
 
@@ -105,6 +109,18 @@ module SQA
         @paint.call("You ▸ ", :bold, :green)
       end
 
+      # Starts the configured MCP servers (listing their tools) before the
+      # banner, so it can name them. A server that fails is reported and skipped.
+      #
+      # @param loader [#call] path -> McpServers; injectable for tests
+      # @return [McpServers]
+      def start_mcp(loader: McpServers.method(:load))
+        mcp = loader.call(options[:mcp_config])
+        quietly { mcp.tools }
+        mcp.errors.each { |name, error| notice("MCP server #{name} did not start: #{error}", :yellow) }
+        mcp
+      end
+
       private
 
       def say(text)
@@ -119,13 +135,15 @@ module SQA
       def start_session
         return missing_key unless @env["ANTHROPIC_API_KEY"] || @env["OPENAI_API_KEY"]
 
+        @mcp = start_mcp
         greet
         @agent = build_agent
         repl
-        0
       rescue StandardError => e
         @err.puts(@paint.call("Failed to start SQA Advisor: #{e.message}", :red))
         1
+      ensure
+        @mcp&.close
       end
 
       def greet
@@ -140,7 +158,7 @@ module SQA
 
       def build_agent
         reporter = Terminal::ToolReporter.new(out: @out, painter: @paint)
-        Agent.new(model: options[:model]).around_tool_call do |tool_call, &run|
+        Agent.new(model: options[:model], mcp: @mcp || McpServers.new([])).around_tool_call do |tool_call, &run|
           @stream&.flush
           reporter.report(tool_call) { quietly(&run) }
         end
@@ -164,6 +182,7 @@ module SQA
           dispatch(input.strip)
         end
         notice("Goodbye!", :cyan)
+        0
       end
 
       # @return [String, nil] nil when the user is leaving

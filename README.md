@@ -110,6 +110,31 @@ sqa-advisor --preload --refetch PAAS HL AG SLV
 Each history is downloaded again into a scratch store and replaces the stored
 one only if it is longer, so a failed or short refetch never loses bars.
 
+### MCP servers (your own browser, apps and logins)
+
+The advisor can use tools from [MCP](https://modelcontextprotocol.io) servers,
+for example [Peekaboo](https://github.com/steipete/Peekaboo), whose browser tool
+drives your own Chrome, so the advisor can read sites you are logged in to.
+List the servers in `~/.config/sqa-advisor/mcp.yml`:
+
+```yaml
+peekaboo:
+  command: [peekaboo, mcp, serve, --allow-foreground]
+  timeout: 120
+  note: macOS screen, app and Chrome automation; the user is logged in to sites in Chrome
+```
+
+The banner lists the servers that started (`MCP: peekaboo (27 tools)`); each
+server's tools are offered as `<name>_<tool>`. For Peekaboo's browser tool,
+enable remote debugging for your Chrome profile at
+`chrome://inspect/#remote-debugging` and accept Chrome's prompt the first time
+the advisor connects.
+
+**The advisor's MCP tools are unrestricted:** whatever a server can do, the
+model can ask it to do -- including clicking and typing in your logged-in
+browser. Use `--no-mcp` to start without them, or `--mcp-config PATH` for
+another file.
+
 ### Programmatic use
 
 ```ruby
