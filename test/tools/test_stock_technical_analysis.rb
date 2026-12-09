@@ -7,6 +7,52 @@ class TestStockTechnicalAnalysis < Minitest::Test
     @tool = SQA::Advisor::Tools::StockTechnicalAnalysis.new
   end
 
+  # --- execute (reads the market store through PriceHistory) ---
+
+  def stored_rows(count)
+    (0...count).map do |i|
+      close = 100.0 + (10 * Math.sin(i / 5.0)) + (i * 0.1)
+      { "timestamp" => (Date.new(2026, 1, 1) + i).iso8601, "open_price" => close - 0.5, "high_price" => close + 1,
+        "low_price" => close - 1, "close_price" => close, "adj_close_price" => close, "volume" => 1_000 + i }
+    end
+  end
+
+  def stub_history(rows)
+    @tool.define_singleton_method(:price_history) { |*_args, **_opts| rows }
+    @tool.define_singleton_method(:llm_predict) { |*_args| { direction: "Neutral" } }
+  end
+
+  def test_price_columns_splits_rows_into_series
+    closes, highs, lows, volumes = @tool.send(:price_columns, stored_rows(2))
+
+    assert_equal [2, 2, 2, 2], [closes, highs, lows, volumes].map(&:size)
+    assert_in_delta closes.first + 1, highs.first
+    assert_in_delta closes.first - 1, lows.first
+    assert_in_delta 1_000.0, volumes.first
+  end
+
+  def test_execute_analyses_stored_rows
+    rows = stored_rows(80)
+    stub_history(rows)
+    result = JSON.parse(@tool.execute(symbol: " aapl "))
+
+    assert_equal "AAPL", result["symbol"]
+    assert_equal rows.last["timestamp"], result["as_of"]
+    assert_equal 80, result["data_points"]
+    assert_in_delta rows.last["close_price"], result["current_price"], 0.001
+    assert_kind_of Numeric, result.dig("indicators", "rsi_14")
+  end
+
+  def test_execute_reports_short_history_and_errors
+    stub_history(stored_rows(10))
+
+    assert_match(/Insufficient price history.*10 bars/, @tool.execute(symbol: "AAPL"))
+
+    @tool.define_singleton_method(:price_history) { |*_args, **_opts| raise ArgumentError, "unknown range" }
+
+    assert_match(/Error performing technical analysis for AAPL: unknown range/, @tool.execute(symbol: "AAPL"))
+  end
+
   # --- rsi_label ---
 
   def test_rsi_label_oversold

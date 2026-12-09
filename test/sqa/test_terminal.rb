@@ -1,0 +1,155 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "stringio"
+
+class TestTerminal < Minitest::Test
+  Terminal = SQA::Advisor::Terminal
+
+  def plain
+    Terminal::Painter.new(enabled: false)
+  end
+
+  def stream(width: 80)
+    out = StringIO.new
+    [Terminal::MarkdownStream.new(out: out, painter: plain, width: width), out]
+  end
+
+  # --- Painter / width -----------------------------------------------------
+
+  def test_painter_disabled_returns_text
+    assert_equal "hi", plain.call("hi", :bold)
+  end
+
+  def test_painter_wraps_in_sgr_codes
+    assert_equal "\e[1;96mhi\e[22;39m", Terminal::Painter.new(enabled: true).call("hi", :bold, :cyan)
+  end
+
+  def test_display_width_ignores_ansi_and_counts_emoji_wide
+    assert_equal 2, Terminal.display_width("\e[1mhi\e[22m")
+    assert_equal 4, Terminal.display_width("⭐⭐")
+    assert_equal 2, Terminal.display_width("⚠️")
+  end
+
+  def test_wrap_breaks_on_words_with_hanging_indent
+    assert_equal "aaa bbb\n  ccc", Terminal.wrap("aaa bbb ccc", 7, indent: "  ")
+  end
+
+  # --- MarkdownStream ------------------------------------------------------
+
+  def test_buffers_partial_lines_until_newline
+    md, out = stream
+    md.write("Hello wor")
+    assert_equal "", out.string
+    md.write("ld\nnext")
+    assert_equal "Hello world\n", out.string
+    md.flush
+    assert_equal "Hello world\nnext\n", out.string
+  end
+
+  def test_inline_strips_markers
+    md, = stream
+    assert_equal "bold and code and it", md.inline("**bold** and `code` and *it*")
+  end
+
+  def test_headings_rules_bullets_and_quotes
+    md, = stream(width: 10)
+    assert_equal "Title\n═════", md.render_line("# Title")
+    assert_equal "─" * 10, md.render_line("---")
+    assert_equal "• item", md.render_line("- item")
+    assert_equal "▌ note", md.render_line("> note")
+  end
+
+  def test_table_is_aligned_in_a_box
+    md, out = stream
+    md.write("| A | Bee |\n|---|---|\n| ⭐ | x |\nafter\n")
+    expected = <<~TABLE
+      ┌────┬─────┐
+      │ A  │ Bee │
+      ├────┼─────┤
+      │ ⭐ │ x   │
+      └────┴─────┘
+      after
+    TABLE
+    assert_equal expected, out.string
+  end
+
+  def test_table_wider_than_screen_falls_back_to_rows
+    md, = stream(width: 10)
+    assert_equal ["| a long cell | b |"], md.render_table(["| a long cell | b |"])
+  end
+
+  def test_code_fence_lines_are_indented_and_fences_dropped
+    md, out = stream
+    md.write("```\nSLV ≈ silver\n```\n")
+    assert_equal "  SLV ≈ silver\n", out.string
+  end
+
+  def test_wide_table_wraps_cells_instead_of_falling_back
+    md, out = stream(width: 30)
+    md.write("| Attribute | PAAS | HL |\n|---|---|---|\n| Key Jurisdictions | Mexico, Peru, Bolivia | USA, Alaska |\n")
+    md.flush
+    lines = out.string.lines.map(&:chomp)
+
+    refute(lines.any? { |l| l.start_with?("|") }, "raw markdown leaked:\n#{out.string}")
+    assert(lines.all? { |l| Terminal.display_width(l) <= 30 }, "too wide:\n#{out.string}")
+    assert_equal 1, lines.map { |l| Terminal.display_width(l) }.uniq.size
+    assert_includes out.string, "Mexico,"
+  end
+
+  def test_column_widths_shrink_the_widest_first
+    assert_equal [10, 10], Terminal::Table.column_widths([10, 30], 20)
+    assert_equal [5, 15], Terminal::Table.column_widths([5, 30], 20)
+    assert_nil Terminal::Table.column_widths([30, 30], 10)
+    assert_equal [4, 6], Terminal::Table.column_widths([4, 6], 99)
+  end
+
+  def test_hard_break_splits_long_words_by_width
+    assert_equal %w[abcd efgh ij], Terminal.hard_break("abcdefghij", 4)
+    assert_equal ["⭐⭐", "⭐"], Terminal.hard_break("⭐⭐⭐", 4)
+  end
+
+  def test_wrap_lines_reopens_styling_on_each_line
+    bold  = Terminal::Painter.new(enabled: true).call("one two", :bold)
+    lines = Terminal.wrap_lines(bold, 3)
+
+    assert_equal 2, lines.size
+    assert(lines.all? { |l| l.end_with?("\e[0m") })
+    assert lines.last.start_with?("\e[1m")
+  end
+
+  # --- ToolReporter --------------------------------------------------------
+
+  def reporter
+    Terminal::ToolReporter.new(out: StringIO.new, painter: plain)
+  end
+
+  def test_label_handles_namespaced_and_plain_names
+    assert_equal "Stock Price", reporter.label("sqa--advisor--tools--stock_price")
+    assert_equal "Stock Technical Analysis", reporter.label("stock_technical_analysis")
+  end
+
+  def test_args_summary_puts_symbol_first
+    assert_equal "HL · range=1y", reporter.args_summary({ range: "1y", symbol: "HL" })
+    assert_equal "", reporter.args_summary(nil)
+  end
+
+  def test_error_message_detects_failures
+    r = reporter
+    assert_equal "Too Many Requests",
+                 r.error_message("Error fetching stock price for HL: Failed to obtain crumb: Too Many Requests")
+    assert_equal "boom", r.error_message('{"error":"boom"}')
+    assert_nil r.error_message('{"price":1.0}')
+    assert_equal "skipped: Yahoo Finance is rate-limiting requests",
+                 r.error_message("Refused: Yahoo Finance is rate-limiting requests (cooling down for 90s more). Do not...")
+  end
+
+  def test_report_prints_one_line_and_returns_result
+    out  = StringIO.new
+    call = Struct.new(:name, :arguments).new("sqa--advisor--tools--stock_price", { "symbol" => "HL" })
+    result = Terminal::ToolReporter.new(out: out, painter: plain).report(call) { '{"price":1}' }
+
+    assert_equal '{"price":1}', result
+    assert_match(/\A  ⚙ Stock Price · HL … ✓ \d+\.\ds\n\z/, out.string)
+  end
+end

@@ -87,22 +87,6 @@ module SQA
           result
         end
 
-        def price_chart(symbol, interval: "1d", range: "3mo")
-          encoded       = URI.encode_uri_component(symbol)
-          cookie, crumb = cookie_and_crumb
-
-          response = HTTParty.get(
-            "https://query2.finance.yahoo.com/v8/finance/chart/#{encoded}",
-            query: { interval: interval, range: range, events: "div,splits", crumb: crumb },
-            headers: BASE_HEADERS.merge("Cookie" => cookie),
-            timeout: 15
-          )
-
-          raise "HTTP #{response.code} fetching chart for #{symbol}" unless response.success?
-
-          JSON.parse(response.body)
-        end
-
         def search_news(symbol, count: 10)
           cookie, crumb = cookie_and_crumb
 

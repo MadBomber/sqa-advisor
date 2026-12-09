@@ -54,7 +54,7 @@ module SQA
 
         private
 
-        # rubocop:disable Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
+        # rubocop:disable-next Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
         def extract_result(query, data)
           result = { query: query }
 
@@ -81,7 +81,6 @@ module SQA
 
           (result.keys - [:query]).empty? ? nil : result
         end
-        # rubocop:enable Metrics/AbcSize
       end
     end
   end

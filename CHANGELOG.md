@@ -1,4 +1,44 @@
 ## [Unreleased]
+- `StockTechnicalAnalysis` and `StrategyLab` now read daily bars from SQA's
+  market store (`sqa.db` in `SQA_DATA_DIR`) through the new `PriceHistory`
+  mixin instead of fetching a Yahoo chart per call. `SQA::Stock` refreshes
+  the store first, so a ticker the store has never seen is fetched and saved.
+- `StockTechnicalAnalysis` output: `currency` removed, `as_of` (date of the
+  latest bar used) added.
+- Removed the now-unused `YahooFinance#price_chart`.
+- `sqa` dependency floor: `>= 0.4.0`.
+- Tests run against a throwaway data directory, never the real `sqa.db`.
+- Added the `StrategyLab` tool: backtests a rule-based strategy (sma_cross,
+  rsi_reversion, breakout) with `SQA::Lab` and returns a validated report
+  with a PASS / CAUTION / FAIL verdict.
+- Added `SQA::Advisor::IterationBudget`: at most 3 strategy evaluations per
+  user request (`SQA_ADVISOR_LAB_BUDGET`), identical repeats refused.
+- System prompt gained strategy-research rules (benchmark comparison first,
+  numbers as computed, no re-running to flatter a result).
+- Tool definitions now load under RubyLLM 1.x and 2.x (`tool_dsl.rb`).
+- Terminal output reworked (`SQA::Advisor::CLI`, `SQA::Advisor::Terminal`):
+  Markdown is rendered as it streams (styled headings, wrapped prose, boxed
+  and aligned tables, bullets, quotes, code blocks); each tool call is one
+  line, `⚙ Stock Price · HL … ✓ 0.4s` or `✗ <reason>`, with readable names
+  instead of RubyLLM 2.x's `sqa--advisor--tools--…`. sqa's `debug_me` API-error
+  log is hidden unless `--debug`. Options: `-m/--model`, `-d/--debug`,
+  `--[no-]color`, `-v`, `-h`. Raw Markdown when piped or `NO_COLOR` is set.
+  Ctrl+C now stops only the current answer, not the program.
+- Tables wider than the terminal are no longer printed as raw Markdown: the
+  widest columns are narrowed and cell text word-wraps inside its column
+  (`SQA::Advisor::Terminal::Table`), with rules between multi-line rows.
+  Only a table that cannot fit even at 3-character columns falls back to raw.
+- Added `SQA::Advisor::FailureGuard` to stop tool retry loops (one request had
+  called `StockPrice` 10 times against a rate-limited Yahoo). Enforced in code
+  for every tool call: a failed call is never repeated with the same arguments
+  in a request; a rate limit ("Too Many Requests"/429) closes that source for
+  120 s, across requests (all Yahoo-backed tools share one source); after 6
+  failures (`SQA_ADVISOR_FAILURE_LIMIT`) no further tools run in the request.
+  Refused calls return a `Refused: ...` result and show as `✗ skipped: ...`.
+  The system prompt now says the same thing in words.
+
+## [0.1.0] - 2026-09-18
+- Coordinated version bump to v0.1.0 across the SQA workspace.
 
 ## [0.3.0] - 2026-07-02
 - Coordinated version bump to v0.3.0 across the SQA workspace.

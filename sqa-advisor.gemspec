@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "ostruct"
   spec.add_dependency "readline"
   spec.add_dependency "ruby_llm"
-  spec.add_dependency "sqa"
+  spec.add_dependency "sqa", ">= 0.4.0" # SQLite market store (0.1.0) + SQA::Lab (0.4.0)
 
   spec.add_development_dependency "debug_me"
   spec.add_development_dependency "flay"

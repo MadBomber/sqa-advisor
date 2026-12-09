@@ -10,8 +10,13 @@ require "sqa"
 
 require_relative "advisor/version"
 require_relative "advisor/prompts"
+require_relative "advisor/tool_dsl"
 require_relative "advisor/tools/yahoo_finance"
+require_relative "advisor/tools/price_history"
 
 Dir[File.join(__dir__, "advisor", "tools", "*.rb")].each { |f| require f }
 
+require_relative "advisor/failure_guard"
 require_relative "advisor/agent"
+require_relative "advisor/terminal"
+require_relative "advisor/cli"
