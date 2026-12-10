@@ -64,6 +64,22 @@ class TestCalculator < Minitest::Test
     assert_match(/Error/, result)
   end
 
+  # Regression: "49.03" used to be rewritten to "4.09.03" (regex backtracking).
+  def test_decimal_with_multi_digit_integer_part
+    assert_in_delta 2.83 / 49.03, result_value("2.83 / 49.03"), 1e-10
+    assert_in_delta 135.0, result_value("123.45 + 11.55"), 1e-10
+  end
+
+  def test_integer_next_to_multi_digit_decimal_still_promoted
+    assert_in_delta 3.5, result_value("7 / 2 + 49.03 - 49.03"), 1e-10
+  end
+
+  # Regression: SyntaxError is not a StandardError and used to crash the REPL.
+  def test_syntax_error_returns_error_string
+    result = @calc.execute(expression: "(2 + 3")
+    assert_match(/\AError evaluating/, result)
+  end
+
   def test_returns_json_with_expression_and_result
     parsed = JSON.parse(@calc.execute(expression: "6 * 7"))
     assert_equal "6 * 7",   parsed["expression"]
