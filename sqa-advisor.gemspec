@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "readline"
   spec.add_dependency "ruby_llm", ">= 2.2.3" # built-in MCP client (RubyLLM.mcp)
   spec.add_dependency "sqa", ">= 0.4.0" # SQLite market store (0.1.0) + SQA::Lab (0.4.0)
-  spec.add_dependency "sqa-chart", ">= 0.1.0" # PriceChart tool: Vega-Lite via vl-convert, imgcat display
+  spec.add_dependency "sqa-chart", ">= 0.0.1" # PriceChart tool: Vega-Lite via vl-convert, imgcat display
 
   spec.add_development_dependency "debug_me"
   spec.add_development_dependency "flay"
