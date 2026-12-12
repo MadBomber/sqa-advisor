@@ -34,9 +34,14 @@ module SQA
           Use 'list' to see every name and its options.
         - RiskMetrics: Volatility, max drawdown, Sharpe/Sortino/Calmar, 1-day 95% VaR/CVaR,
           beta and correlation vs a benchmark (default SPY), and a 2x ATR stop level.
+        - PriceChart: Draws a candlestick (or line) chart with moving averages and volume and
+          saves it as a PNG. Put its `markdown` value on a line by itself in the report and the
+          user sees the chart there. Chart each stock once in Technical Analysis, and whenever
+          the user asks for a chart. You cannot see the image; describe it from the returned
+          numbers only.
 
-        The technical tools, RiskMetrics and the StockPrice fallback read SQA's local market
-        store, so they keep working when Yahoo Finance is rate-limiting -- for tickers whose
+        The technical tools, RiskMetrics, PriceChart and the StockPrice fallback read SQA's local
+        market store, so they keep working when Yahoo Finance is rate-limiting -- for tickers whose
         daily bars are already stored. For a ticker the store has never held they must download
         its history first, and fail if every price source refuses. Prefer them over saying data
         is unavailable, and over estimates from memory.

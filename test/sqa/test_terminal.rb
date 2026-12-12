@@ -153,3 +153,51 @@ class TestTerminal < Minitest::Test
     assert_match(/\A  ⚙ Stock Price · HL … ✓ \d+\.\ds\n\z/, out.string)
   end
 end
+
+class TestTerminalImages < Minitest::Test
+  Terminal = SQA::Advisor::Terminal
+
+  def stream(images)
+    out = StringIO.new
+    [Terminal::MarkdownStream.new(out: out, painter: Terminal::Painter.new(enabled: false), width: 80,
+                                  images: images), out]
+  end
+
+  def test_image_line_is_shown_inline_when_file_exists
+    shown = []
+    Tempfile.create(["chart", ".png"]) do |file|
+      md, out = stream(->(path) { shown << path })
+      md.write("Before\n![IBM chart](#{file.path})\nAfter\n").flush
+
+      assert_equal [file.path], shown
+      assert_equal "Before\nAfter\n", out.string
+    end
+  end
+
+  def test_missing_image_file_prints_the_markdown
+    md, out = stream(->(_path) { flunk "should not display" })
+    md.write("![IBM chart](/no/such/chart.png)\n").flush
+
+    assert_match(%r{/no/such/chart\.png}, out.string)
+  end
+
+  def test_failed_display_falls_back_to_text
+    Tempfile.create(["chart", ".png"]) do |file|
+      md, out = stream(->(_path) { raise SQA::Chart::Error, "imgcat failed" })
+      md.write("![IBM chart](#{file.path})\n").flush
+
+      assert_match(/!\[IBM/, out.string)
+    end
+  end
+
+  def test_inline_image_only_for_iterm_ttys
+    tty = Object.new.tap { it.define_singleton_method(:tty?) { true } }
+
+    assert Terminal::InlineImage.supported?(tty, { "TERM_PROGRAM" => "iTerm.app" })
+    assert Terminal::InlineImage.supported?(tty, { "LC_TERMINAL" => "iTerm2" })
+    refute Terminal::InlineImage.supported?(tty, { "TERM_PROGRAM" => "Apple_Terminal" })
+    refute Terminal::InlineImage.supported?(StringIO.new, { "TERM_PROGRAM" => "iTerm.app" })
+    assert_nil Terminal::InlineImage.for(StringIO.new)
+    assert_respond_to Terminal::InlineImage.for(tty, { "TERM_PROGRAM" => "iTerm.app" }), :call
+  end
+end

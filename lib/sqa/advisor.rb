@@ -7,6 +7,7 @@ require "json"
 require "uri"
 require "date"
 require "sqa"
+require "sqa/chart"
 
 require_relative "advisor/version"
 require_relative "advisor/prompts"

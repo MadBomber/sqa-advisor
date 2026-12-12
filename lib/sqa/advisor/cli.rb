@@ -229,7 +229,8 @@ module SQA
       def output_stream
         return PlainStream.new(@out) unless options[:color]
 
-        Terminal::MarkdownStream.new(out: @out, painter: @paint, width: Terminal.screen_width(@out))
+        Terminal::MarkdownStream.new(out: @out, painter: @paint, width: Terminal.screen_width(@out),
+                                     images: Terminal::InlineImage.for(@out))
       end
 
       # Passes text straight through, ending on a line boundary.

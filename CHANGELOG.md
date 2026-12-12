@@ -1,4 +1,12 @@
 ## [Unreleased]
+- New `PriceChart` tool draws a candlestick (or line) chart with moving
+  averages and volume from the market store, via the new `sqa-chart` gem,
+  and saves it as a PNG (`SQA_ADVISOR_CHART_DIR`, default a temp dir). It
+  returns a Markdown image line for the report plus the window's key
+  numbers, since the model cannot see the image. In iTerm2 the CLI draws
+  a lone `![...](file.png)` line in the answer as the image itself
+  (`Terminal::InlineImage`); elsewhere it prints as text. Needs
+  `vl-convert` on `PATH`.
 - MCP servers: tools from the servers listed in
   `~/.config/sqa-advisor/mcp.yml` join the
   advisor's own, named `<server>_<tool>`, with no restrictions. Built for

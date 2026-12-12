@@ -11,6 +11,7 @@ module SQA
       class MarkdownStream
         FENCE     = /\A\s*```/
         HRULE     = /\A\s*([-*_])(\s*\1){2,}\s*\z/
+        IMAGE     = /\A\s*!\[([^\]]*)\]\(([^)\s]+\.png)\)\s*\z/i
 
         # Line patterns and the private method that renders each; the first match wins.
         BLOCKS = [
@@ -30,10 +31,13 @@ module SQA
         # Heading level => [underline character, color]; deeper levels are not underlined.
         HEADINGS = { 1 => ["═", :cyan], 2 => ["─", :cyan] }.freeze
 
-        def initialize(out:, painter:, width:)
+        # @param images [#call, nil] Shows an image file inline (see InlineImage);
+        #   nil prints Markdown image lines as text
+        def initialize(out:, painter:, width:, images: nil)
           @out     = out
           @paint   = painter
           @width   = width
+          @images  = images
           @buffer  = +""
           @table   = []
           @in_code = false
@@ -94,7 +98,23 @@ module SQA
           return @table << line if line.match?(Table::ROW)
 
           flush_table
+          return if show_image(line)
+
           emit(render_line(line))
+        end
+
+        # Draws a lone `![alt](file.png)` line as the image itself when an
+        # image display is set and the file exists.
+        #
+        # @return [Boolean] true when the image was shown
+        def show_image(line)
+          path = @images && line[IMAGE, 2]
+          return false unless path && File.file?(path)
+
+          @out.flush if @out.respond_to?(:flush)
+          @images.call(path) ? true : false
+        rescue StandardError
+          false
         end
 
         def process_code(line)

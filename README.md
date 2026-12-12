@@ -5,12 +5,13 @@ An AI-powered investment advisor that combines Claude (via [RubyLLM](https://git
 ## Features
 
 - **Conversational REPL** — interactive `sqa-advisor` CLI with readline history
-- **17 tools** automatically selected and invoked by the LLM:
+- **18 tools** automatically selected and invoked by the LLM:
   - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment
   - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, strategy signals, and 52-week range / trailing returns
   - Any of ~130 TA-Lib indicators by name, including candlestick patterns (`Indicator`)
   - Risk metrics via `SQA::RiskManager`: volatility, max drawdown, Sharpe/Sortino/Calmar, VaR/CVaR, beta vs a benchmark, ATR stop (`RiskMetrics`)
   - Strategy backtests with validation via `SQA::Lab` (`StrategyLab`)
+  - Price charts (candlesticks or a line, moving averages, volume) drawn by [sqa-chart](../sqa-chart) and shown inline in the report under iTerm2 (`PriceChart`)
   - When Yahoo Finance is rate-limiting: prices from SQA's stored daily bars, company info and dividends from Financial Modeling Prep (with `FMP_API_KEY`)
   - Utilities: currency conversion, calculator, date parsing, Wikipedia, web search
 - **Structured 9-section reports** — Company Overview → Technical Analysis → Investment Recommendation
@@ -53,6 +54,9 @@ ANTHROPIC_API_KEY=your_anthropic_key_here
 
 # Optional: override the default model (default: claude-sonnet-4-6)
 # SQA_ADVISOR_MODEL=claude-opus-4-7
+
+# Optional: where PriceChart saves PNGs (default: a sqa-advisor-charts temp directory)
+# SQA_ADVISOR_CHART_DIR=~/Documents/sqa_charts
 
 # Optional: supply Yahoo Finance session credentials if rate-limited
 # YF_COOKIE=A1=xxx; A1S=yyy; A3=zzz
