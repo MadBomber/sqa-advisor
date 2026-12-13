@@ -1,4 +1,15 @@
 ## [Unreleased]
+- New `PriceDashboard` tool writes sqa-chart's interactive HTML technical
+  dashboard (candles, indicators, volume profile, oscillators, peer
+  performance, drawdown, return heatmap, snapshot grid) for a stock over
+  a range, with optional comparison peers (default SPY), to
+  `SQA_ADVISOR_CHART_DIR`. It returns a `file://` Markdown link for the
+  report plus the snapshot figures, since the model cannot see the page.
+  Needs a browser with network access; no `vl-convert`. Start with
+  `sqa-advisor --open` (`-o`) to have each dashboard open in the browser
+  as soon as it is written.
+- Require `sqa-chart >= 0.1.0`, the first released version (adds
+  `SQA::Chart::Dashboard`).
 - New `PriceChart` tool draws a candlestick (or line) chart with moving
   averages and volume from the market store, via the new `sqa-chart` gem,
   and saves it as a PNG (`SQA_ADVISOR_CHART_DIR`, default a temp dir). It

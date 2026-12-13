@@ -12,6 +12,7 @@ An AI-powered investment advisor that combines Claude (via [RubyLLM](https://git
   - Risk metrics via `SQA::RiskManager`: volatility, max drawdown, Sharpe/Sortino/Calmar, VaR/CVaR, beta vs a benchmark, ATR stop (`RiskMetrics`)
   - Strategy backtests with validation via `SQA::Lab` (`StrategyLab`)
   - Price charts (candlesticks or a line, moving averages, volume) drawn by [sqa-chart](../sqa-chart) and shown inline in the report under iTerm2 (`PriceChart`)
+  - Interactive HTML technical dashboards from sqa-chart, opened in a browser from a link in the report, or automatically with `--open` (`PriceDashboard`)
   - When Yahoo Finance is rate-limiting: prices from SQA's stored daily bars, company info and dividends from Financial Modeling Prep (with `FMP_API_KEY`)
   - Utilities: currency conversion, calculator, date parsing, Wikipedia, web search
 - **Structured 9-section reports** — Company Overview → Technical Analysis → Investment Recommendation
@@ -55,7 +56,8 @@ ANTHROPIC_API_KEY=your_anthropic_key_here
 # Optional: override the default model (default: claude-sonnet-4-6)
 # SQA_ADVISOR_MODEL=claude-opus-4-7
 
-# Optional: where PriceChart saves PNGs (default: a sqa-advisor-charts temp directory)
+# Optional: where PriceChart saves PNGs and PriceDashboard its HTML pages
+# (default: a sqa-advisor-charts temp directory)
 # SQA_ADVISOR_CHART_DIR=~/Documents/sqa_charts
 
 # Optional: supply Yahoo Finance session credentials if rate-limited

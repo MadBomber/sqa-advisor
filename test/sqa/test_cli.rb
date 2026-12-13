@@ -18,6 +18,12 @@ class TestCLI < Minitest::Test
     assert_equal "y", cli([], { "SQA_ADVISOR_MODEL" => "y" }).options[:model]
   end
 
+  def test_open_flag
+    assert cli(["--open"]).options[:open]
+    assert cli(["-o"]).options[:open]
+    refute cli.options[:open]
+  end
+
   def test_help_prints_usage_and_exits_zero
     out = StringIO.new
     status = SQA::Advisor::CLI.new(["-h"], out: out, err: StringIO.new, env: {}).run

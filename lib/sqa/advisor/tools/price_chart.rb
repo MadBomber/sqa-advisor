@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require "fileutils"
-require "tmpdir"
-
 module SQA
   module Advisor
     module Tools
@@ -13,6 +10,7 @@ module SQA
       # image line (the CLI draws such lines inline in iTerm2).
       class PriceChart < RubyLLM::Tool
         include PriceHistory
+        include ChartFiles
 
         TYPES       = %w[candle line].freeze
         NO_AVERAGES = %w[none no false].freeze
@@ -54,41 +52,14 @@ module SQA
                                              sma: periods, market: market_store)
         end
 
-        # Calendar days the range covers; "max" spans the whole stored history.
-        #
-        # @param symbol [String]
-        # @param range [String]
-        # @param today [Date]
-        # @return [Integer]
-        def chart_days(symbol, range, today = Date.today)
-          start = range_start(range, today)
-          return (today - start).to_i if start
-
-          coverage = market_store.coverage(symbol)
-          first    = coverage[:first] or raise SQA::DataFetchError, "no stored prices for #{symbol}"
-          (Date.parse(coverage[:last]) - Date.parse(first)).to_i
-        end
-
         # @return [SQA::Chart::Renderer]
         def renderer = SQA::Chart::Renderer.new
-
-        # Where charts are saved: SQA_ADVISOR_CHART_DIR, else a temp directory.
-        #
-        # @param env [#fetch]
-        # @return [String]
-        def chart_dir(env = ENV)
-          env.fetch("SQA_ADVISOR_CHART_DIR") { File.join(Dir.tmpdir, "sqa-advisor-charts") }
-        end
 
         # @param symbol [String]
         # @param range [String]
         # @param now [Time]
         # @return [String] A fresh PNG path in {#chart_dir}
-        def chart_path(symbol, range, now = Time.now)
-          dir = File.expand_path(chart_dir)
-          FileUtils.mkdir_p(dir)
-          File.join(dir, "#{symbol.downcase}-#{range}-#{now.strftime('%Y%m%d-%H%M%S')}.png")
-        end
+        def chart_path(symbol, range, now = Time.now) = chart_file(symbol, range, "png", now)
 
         class << self
           # @param value [String, Array, nil] "20,50", [20, 50], or "none"

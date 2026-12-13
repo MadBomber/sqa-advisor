@@ -96,6 +96,22 @@ module SQA
           months && months < 12 ? "1y" : range
         end
 
+        # Calendar days the range covers; "max" spans the whole stored history.
+        #
+        # @param symbol [String]
+        # @param range [String]
+        # @param today [Date]
+        # @return [Integer]
+        # @raise [SQA::DataFetchError] for "max" when nothing is stored
+        def chart_days(symbol, range, today = Date.today)
+          start = range_start(range, today)
+          return (today - start).to_i if start
+
+          coverage = market_store.coverage(symbol)
+          first    = coverage[:first] or raise SQA::DataFetchError, "no stored prices for #{symbol}"
+          (Date.parse(coverage[:last]) - Date.parse(first)).to_i
+        end
+
         # @param range [String]
         # @param today [Date]
         # @return [Date, nil] Inclusive lower bound, or nil for full history

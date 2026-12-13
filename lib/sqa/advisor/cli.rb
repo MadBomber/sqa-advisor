@@ -26,7 +26,7 @@ module SQA
 
       def parse_options(argv)
         opts   = { model: @env.fetch("SQA_ADVISOR_MODEL", DEFAULT_MODEL), debug: false, preload_mode: :update,
-                   color: color_terminal?, mcp_config: McpServers.config_path(@env) }
+                   color: color_terminal?, open: false, mcp_config: McpServers.config_path(@env) }
         parser = option_parser(opts)
         parser.parse!(argv)
         opts.merge(help: parser.to_s, args: argv)
@@ -46,6 +46,7 @@ module SQA
         end
         parser.on("--mcp-config PATH", "MCP servers file (default: #{opts[:mcp_config]})") { |path| opts[:mcp_config] = path }
         parser.on("--no-mcp", "Start no MCP servers") { opts[:mcp_config] = nil }
+        parser.on("-o", "--open", "Open each PriceDashboard page in the browser as it is written") { opts[:open] = true }
         parser.on("--[no-]color", "Force color on or off") { |color| opts[:color] = color }
         parser.on("-v", "--version", "Print the version") { opts[:action] = :version }
         parser.on("-h", "--help", "Show this help") { opts[:action] = :help }
@@ -157,6 +158,7 @@ module SQA
       end
 
       def build_agent
+        Tools::PriceDashboard.open_in_browser(options[:open])
         reporter = Terminal::ToolReporter.new(out: @out, painter: @paint)
         Agent.new(model: options[:model], mcp: @mcp || McpServers.new([])).around_tool_call do |tool_call, &run|
           @stream&.flush

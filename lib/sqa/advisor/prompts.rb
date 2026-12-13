@@ -39,8 +39,14 @@ module SQA
           user sees the chart there. Chart each stock once in Technical Analysis, and whenever
           the user asks for a chart. You cannot see the image; describe it from the returned
           numbers only.
+        - PriceDashboard: Writes an interactive HTML dashboard (candles, indicators, volume profile,
+          oscillators, performance against peers, drawdown, return heatmap, snapshot grid) the
+          user opens in a browser. Use it when the user asks for a dashboard or an interactive
+          chart. Put its `markdown` link in the report; you cannot see the page, so describe it
+          from the returned snapshot only. When the result says `opened`, the page is already
+          open in the user's browser.
 
-        The technical tools, RiskMetrics, PriceChart and the StockPrice fallback read SQA's local
+        The technical tools, RiskMetrics, PriceChart, PriceDashboard and the StockPrice fallback read SQA's local
         market store, so they keep working when Yahoo Finance is rate-limiting -- for tickers whose
         daily bars are already stored. For a ticker the store has never held they must download
         its history first, and fail if every price source refuses. Prefer them over saying data
