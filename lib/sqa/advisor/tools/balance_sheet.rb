@@ -11,31 +11,22 @@ module SQA
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
 
+        STATEMENT_FIELDS = {
+          period: ["endDate", :date], total_assets: ["totalAssets", :large], total_liabilities: ["totalLiab", :large],
+          stockholder_equity: ["totalStockholderEquity", :large], cash_and_equivalents: ["cash", :large],
+          short_term_investments: ["shortTermInvestments", :large], net_receivables: ["netReceivables", :large],
+          inventory: ["inventory", :large], long_term_debt: ["longTermDebt", :large],
+          short_long_term_debt: ["shortLongTermDebt", :large], goodwill: ["goodWill", :large],
+          intangible_assets: ["intangibleAssets", :large], retained_earnings: ["retainedEarnings", :large],
+          book_value_per_share: ["bookValuePerShare", :round_2]
+        }.freeze
+
         def execute(symbol:)
           symbol     = symbol.upcase.strip
           data       = quote_summary(symbol, ["balanceSheetHistory"])
           statements = data.dig("balanceSheetHistory", "balanceSheetStatements") || []
 
-          rows = statements.map do |s|
-            {
-              period: epoch_to_date(raw_value(s, "endDate")),
-              total_assets: format_large_number(raw_value(s, "totalAssets")),
-              total_liabilities: format_large_number(raw_value(s, "totalLiab")),
-              stockholder_equity: format_large_number(raw_value(s, "totalStockholderEquity")),
-              cash_and_equivalents: format_large_number(raw_value(s, "cash")),
-              short_term_investments: format_large_number(raw_value(s, "shortTermInvestments")),
-              net_receivables: format_large_number(raw_value(s, "netReceivables")),
-              inventory: format_large_number(raw_value(s, "inventory")),
-              long_term_debt: format_large_number(raw_value(s, "longTermDebt")),
-              short_long_term_debt: format_large_number(raw_value(s, "shortLongTermDebt")),
-              goodwill: format_large_number(raw_value(s, "goodWill")),
-              intangible_assets: format_large_number(raw_value(s, "intangibleAssets")),
-              retained_earnings: format_large_number(raw_value(s, "retainedEarnings")),
-              book_value_per_share: raw_value(s, "bookValuePerShare")&.round(2)
-            }.compact
-          end
-
-          JSON.generate({ symbol: symbol, balance_sheets: rows })
+          JSON.generate({ symbol: symbol, balance_sheets: statements.map { fields(it, STATEMENT_FIELDS) } })
         rescue StandardError => e
           "Error fetching balance sheet for #{symbol}: #{e.message}"
         end

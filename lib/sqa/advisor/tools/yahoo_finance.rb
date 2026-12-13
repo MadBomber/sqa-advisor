@@ -24,6 +24,15 @@ module SQA
 
         COOKIE_TTL = 1_800  # 30 minutes
 
+        # Value formats for #fields, each applied to a value that is not nil.
+        # :large and :date are applied to nil too, and give "N/A" for it.
+        FORMATS = {
+          round_2: ->(value) { value.round(2) },
+          round_4: ->(value) { value.round(4) },
+          percent: ->(value) { "#{(value.to_f * 100).round(2)}%" }, # a ratio: 0.0123 => "1.23%"
+          points: ->(value) { "#{value.to_f.round(2)}%" }           # already in percent: 1.23 => "1.23%"
+        }.freeze
+
         # Module-level cookie/crumb cache shared across all tool instances
         @cookie    = nil
         @crumb     = nil
@@ -134,6 +143,29 @@ module SQA
           return nil if val.nil?
 
           val.is_a?(Hash) ? (val["raw"] || val["fmt"]) : val
+        end
+
+        # Picks fields out of one Yahoo quoteSummary module, formats them, and
+        # drops the ones that come out nil.
+        #
+        # @param obj [Hash, nil] e.g. data["financialData"]
+        # @param table [Hash{Symbol => String, Array(String, Symbol)}] output key =>
+        #   Yahoo key, or [Yahoo key, format] with a FORMATS key, :large or :date
+        # @return [Hash]
+        def fields(obj, table)
+          table.to_h { |out, (key, format)| [out, format_field(raw_value(obj, key), format)] }.compact
+        end
+
+        # @param value [Object, nil] a raw Yahoo value
+        # @param format [Symbol, nil] nil keeps the value as it is
+        # @return [Object, nil]
+        def format_field(value, format)
+          case format
+          when nil   then value
+          when :large then format_large_number(value)
+          when :date then epoch_to_date(value)
+          else value && FORMATS.fetch(format).call(value)
+          end
         end
 
         def format_large_number(num)
