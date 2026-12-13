@@ -51,16 +51,17 @@ module SQA
                         })
         rescue ZeroDivisionError
           "Error: Division by zero."
-        rescue StandardError => e
+        rescue SyntaxError, StandardError => e
           "Error evaluating '#{expression}': #{e.message}"
         end
 
         private
 
         # Integers are promoted to floats to prevent silent integer division.
-        # The lookbehind excludes digits already in a decimal (1.07) and identifiers (log10).
+        # The lookbehind excludes digits already in a decimal (1.07) and identifiers (log10);
+        # the lookahead rejects a following digit too, so 49.03 cannot backtrack to 4.
         def eval_expr(expr)
-          float_expr = expr.gsub(/(?<![.\d\w])(\d+)(?!\.)/, '\1.0')
+          float_expr = expr.gsub(/(?<![.\d\w])(\d+)(?![.\d])/, '\1.0')
           binding.eval(float_expr).to_f # rubocop:disable Security/Eval
         end
       end

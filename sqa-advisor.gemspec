@@ -26,13 +26,15 @@ Gem::Specification.new do |spec|
   spec.add_dependency "myway_config"  # XDG-aware configuration management (extends anyway_config)
   spec.add_dependency "ostruct"
   spec.add_dependency "readline"
-  spec.add_dependency "ruby_llm"
-  spec.add_dependency "sqa"
+  spec.add_dependency "ruby_llm", ">= 2.2.3" # built-in MCP client (RubyLLM.mcp)
+  spec.add_dependency "sqa", ">= 0.4.0" # SQLite market store (0.1.0) + SQA::Lab (0.4.0)
+  spec.add_dependency "sqa-chart", ">= 0.1.0" # PriceChart tool: Vega-Lite via vl-convert, imgcat display
 
   spec.add_development_dependency "debug_me"
   spec.add_development_dependency "flay"
   spec.add_development_dependency "flog"
-  spec.add_development_dependency "minitest", "~> 5.0"
+  spec.add_development_dependency "minitest", "~> 6.0" # 6.x ships the `minitest` executable asgard test runs
+  spec.add_development_dependency "minitest-mock" # Object#stub, split out of minitest in 5.27
   spec.add_development_dependency "racc" # flog/flay transitively need this on Ruby 4+
   spec.add_development_dependency "reek" # code smell gate (rake reek_check)
   spec.add_development_dependency "rake"

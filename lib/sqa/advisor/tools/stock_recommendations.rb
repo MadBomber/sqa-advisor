@@ -11,55 +11,39 @@ module SQA
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
 
-        # rubocop:disable Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
+        RATINGS = { strong_buy: "strongBuy", buy: "buy", hold: "hold", sell: "sell", strong_sell: "strongSell" }.freeze
+        ACTION_FIELDS = {
+          date: ["epochGradeDate", :date], firm: "firm", from_grade: "fromGrade", to_grade: "toGrade", action: "action"
+        }.freeze
+        TARGET_FIELDS = {
+          analyst_recommendation: "recommendationKey", average_analyst_score: ["recommendationMean", :round_2],
+          number_of_analysts: "numberOfAnalystOpinions", target_price_high: "targetHighPrice",
+          target_price_low: "targetLowPrice", target_price_mean: "targetMeanPrice", target_price_median: "targetMedianPrice"
+        }.freeze
+        RECENT_ACTIONS = 10
+
         def execute(symbol:)
           symbol = symbol.upcase.strip
           data   = quote_summary(symbol, %w[recommendationTrend upgradeDowngradeHistory financialData])
 
           trend   = data.dig("recommendationTrend", "trend") || []
           history = data.dig("upgradeDowngradeHistory", "history") || []
-          fdata   = data["financialData"] || {}
 
-          consensus_rows = trend.map do |t|
-            {
-              period: t["period"],
-              strong_buy: t["strongBuy"],
-              buy: t["buy"],
-              hold: t["hold"],
-              sell: t["sell"],
-              strong_sell: t["strongSell"],
-              total: [t["strongBuy"], t["buy"], t["hold"], t["sell"], t["strongSell"]].compact.sum
-            }.compact
-          end
-
-          recent_actions = history.first(10).map do |h|
-            {
-              date: epoch_to_date(h["epochGradeDate"]),
-              firm: h["firm"],
-              from_grade: h["fromGrade"],
-              to_grade: h["toGrade"],
-              action: h["action"]
-            }.compact
-          end
-
-          result = {
-            symbol: symbol,
-            analyst_recommendation: fdata["recommendationKey"],
-            average_analyst_score: raw_value(fdata, "recommendationMean")&.round(2),
-            number_of_analysts: raw_value(fdata, "numberOfAnalystOpinions"),
-            target_price_high: raw_value(fdata, "targetHighPrice"),
-            target_price_low: raw_value(fdata, "targetLowPrice"),
-            target_price_mean: raw_value(fdata, "targetMeanPrice"),
-            target_price_median: raw_value(fdata, "targetMedianPrice"),
-            consensus_by_period: consensus_rows,
-            recent_analyst_actions: recent_actions
-          }.compact
-
-          JSON.generate(result)
+          JSON.generate({ symbol: symbol, **fields(data["financialData"], TARGET_FIELDS),
+                          consensus_by_period: trend.map { consensus_row(it) },
+                          recent_analyst_actions: history.first(RECENT_ACTIONS).map { fields(it, ACTION_FIELDS) } })
         rescue StandardError => e
           "Error fetching recommendations for #{symbol}: #{e.message}"
         end
-        # rubocop:enable Metrics/AbcSize
+
+        # One period's rating counts and their total.
+        #
+        # @param period [Hash] a recommendationTrend entry
+        # @return [Hash]
+        def consensus_row(period)
+          counts = fields(period, RATINGS)
+          { period: period["period"], **counts, total: counts.values.sum }.compact
+        end
       end
     end
   end

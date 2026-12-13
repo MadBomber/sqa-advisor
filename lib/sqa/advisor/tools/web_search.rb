@@ -16,6 +16,12 @@ module SQA
               desc: "A factual search query (e.g. 'what is EBITDA', " \
                     "'Apple Inc description', 'Warren Buffett')"
 
+        TEXT_FIELDS = {
+          answer: "Answer", abstract: "Abstract", source: "AbstractSource", abstract_url: "AbstractURL", definition: "Definition"
+        }.freeze
+        RELATED_TOPICS = 5
+        MIN_TOPIC_LENGTH = 21
+
         HEADERS = {
           "User-Agent" => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
           "Accept" => "application/json",
@@ -54,34 +60,34 @@ module SQA
 
         private
 
-        # rubocop:disable Metrics/AbcSize -- data-extraction method; score reflects field count, not logical complexity (see Rakefile FLOG_EXCEPTIONS)
+        # The answer for the query, or nil when DuckDuckGo had nothing.
+        #
+        # @param query [String]
+        # @param data [Hash] the DuckDuckGo Instant Answer response
+        # @return [Hash, nil]
         def extract_result(query, data)
-          result = { query: query }
+          found = self.class.answer_fields(data)
+          found.empty? ? nil : { query: query, **found }
+        end
 
-          abstract = data["Abstract"].to_s.strip
-          answer   = data["Answer"].to_s.strip
-          defn     = data["Definition"].to_s.strip
-          source   = data["AbstractSource"].to_s.strip
-
-          result[:answer]   = answer   unless answer.empty?
-          result[:abstract] = abstract unless abstract.empty?
-          result[:source]   = source   unless source.empty?
-          result[:abstract_url] = data["AbstractURL"] unless data["AbstractURL"].to_s.empty?
-          result[:definition] = defn   unless defn.empty?
-
-          topics = (data["RelatedTopics"] || [])
-                   .select { |t| t.is_a?(Hash) && t["Text"].to_s.length > 20 }
-                   .first(5)
-                   .map do |t|
-            { text: t["Text"],
-              url: t["FirstURL"] }.compact
+        class << self
+          # The answer's non-blank text fields and its related topics.
+          #
+          # @param data [Hash] the DuckDuckGo Instant Answer response
+          # @return [Hash]
+          def answer_fields(data)
+            found  = TEXT_FIELDS.to_h { |out, key| [out, data[key].to_s.strip] }.reject { |_, text| text.empty? }
+            topics = related_topics(data["RelatedTopics"])
+            topics.empty? ? found : found.merge(related_topics: topics)
           end
 
-          result[:related_topics] = topics unless topics.empty?
-
-          (result.keys - [:query]).empty? ? nil : result
+          # @param topics [Array, nil] RelatedTopics entries; groups and short ones are skipped
+          # @return [Array<Hash>] up to RELATED_TOPICS {text:, url:}
+          def related_topics(topics)
+            Array(topics).select { it.is_a?(Hash) && it["Text"].to_s.length >= MIN_TOPIC_LENGTH }
+                         .first(RELATED_TOPICS).map { { text: it["Text"], url: it["FirstURL"] }.compact }
+          end
         end
-        # rubocop:enable Metrics/AbcSize
       end
     end
   end
