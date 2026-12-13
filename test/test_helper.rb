@@ -8,6 +8,7 @@ SimpleCov.start do
 end
 
 require "minitest/autorun"
+require "minitest/mock"
 require "fileutils"
 require "tmpdir"
 require_relative "../lib/sqa/advisor"

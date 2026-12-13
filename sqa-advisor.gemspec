@@ -33,7 +33,8 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "debug_me"
   spec.add_development_dependency "flay"
   spec.add_development_dependency "flog"
-  spec.add_development_dependency "minitest", "~> 5.0"
+  spec.add_development_dependency "minitest", "~> 6.0" # 6.x ships the `minitest` executable asgard test runs
+  spec.add_development_dependency "minitest-mock" # Object#stub, split out of minitest in 5.27
   spec.add_development_dependency "racc" # flog/flay transitively need this on Ruby 4+
   spec.add_development_dependency "reek" # code smell gate (rake reek_check)
   spec.add_development_dependency "rake"
