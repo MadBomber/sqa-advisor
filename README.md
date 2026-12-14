@@ -161,9 +161,9 @@ agent.reset             # start a fresh conversation
 git clone https://github.com/MadBomber/sqa-advisor
 cd sqa-advisor
 bundle install
-bundle exec rake test        # run tests
-bundle exec rake quality     # tests + RuboCop + Flog complexity
-bundle exec rake rubocop_fix # auto-correct style offenses
+asgard test                  # run tests
+asgard quality               # every quality gate (tests, RuboCop, Flog, Flay, Reek, ...)
+asgard rubocop_fix           # auto-correct style offenses
 bin/console                  # interactive console with gem loaded
 ```
 

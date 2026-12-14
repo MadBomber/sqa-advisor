@@ -1,4 +1,7 @@
 ## [Unreleased]
+- Require `sqa >= 0.0.39`, the first released `sqa` with the SQLite market
+  store and `SQA::Lab` (the earlier `>= 0.4.0` floor named a version that
+  was never released).
 - New `PriceDashboard` tool writes sqa-chart's interactive HTML technical
   dashboard (candles, indicators, volume profile, oscillators, peer
   performance, drawdown, return heatmap, snapshot grid) for a stock over

@@ -25,15 +25,23 @@ module SQA
         def execute(symbol:)
           symbol = symbol.upcase.strip
           data   = quote_summary(symbol, %w[recommendationTrend upgradeDowngradeHistory financialData])
+          JSON.generate(recommendations(symbol, data))
+        rescue StandardError => e
+          "Error fetching recommendations for #{symbol}: #{e.message}"
+        end
 
+        # The tool's output for a Yahoo quoteSummary answer.
+        #
+        # @param symbol [String]
+        # @param data [Hash] the recommendationTrend, upgradeDowngradeHistory and financialData modules
+        # @return [Hash]
+        def recommendations(symbol, data)
           trend   = data.dig("recommendationTrend", "trend") || []
           history = data.dig("upgradeDowngradeHistory", "history") || []
 
-          JSON.generate({ symbol: symbol, **fields(data["financialData"], TARGET_FIELDS),
-                          consensus_by_period: trend.map { consensus_row(it) },
-                          recent_analyst_actions: history.first(RECENT_ACTIONS).map { fields(it, ACTION_FIELDS) } })
-        rescue StandardError => e
-          "Error fetching recommendations for #{symbol}: #{e.message}"
+          { symbol: symbol, **fields(data["financialData"], TARGET_FIELDS),
+            consensus_by_period: trend.map { consensus_row(it) },
+            recent_analyst_actions: history.first(RECENT_ACTIONS).map { fields(it, ACTION_FIELDS) } }
         end
 
         # One period's rating counts and their total.

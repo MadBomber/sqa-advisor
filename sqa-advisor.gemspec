@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "ostruct"
   spec.add_dependency "readline"
   spec.add_dependency "ruby_llm", ">= 2.2.3" # built-in MCP client (RubyLLM.mcp)
-  spec.add_dependency "sqa", ">= 0.4.0" # SQLite market store (0.1.0) + SQA::Lab (0.4.0)
+  spec.add_dependency "sqa", ">= 0.0.39" # first release with the SQLite market store and SQA::Lab
   spec.add_dependency "sqa-chart", ">= 0.1.0" # PriceChart tool: Vega-Lite via vl-convert, imgcat display
 
   spec.add_development_dependency "debug_me"
@@ -36,8 +36,7 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "minitest", "~> 6.0" # 6.x ships the `minitest` executable asgard test runs
   spec.add_development_dependency "minitest-mock" # Object#stub, split out of minitest in 5.27
   spec.add_development_dependency "racc" # flog/flay transitively need this on Ruby 4+
-  spec.add_development_dependency "reek" # code smell gate (rake reek_check)
-  spec.add_development_dependency "rake"
+  spec.add_development_dependency "reek" # code smell gate (asgard reek_check)
   spec.add_development_dependency "rubocop"
   spec.add_development_dependency "simplecov"
   spec.metadata["rubygems_mfa_required"] = "true"
