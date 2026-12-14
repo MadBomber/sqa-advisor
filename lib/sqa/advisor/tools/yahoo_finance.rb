@@ -33,6 +33,17 @@ module SQA
           points: ->(value) { "#{value.to_f.round(2)}%" }           # already in percent: 1.23 => "1.23%"
         }.freeze
 
+        # Divisor and suffix for #format_large_number, largest first.
+        SCALES = [[1_000_000_000_000, "T"], [1_000_000_000, "B"], [1_000_000, "M"], [1_000, "K"]].freeze
+
+        # A number shown with two decimals and a T/B/M/K suffix: 2.5e9 => "2.50B".
+        LargeNumber = Data.define(:value) do
+          def to_s
+            divisor, suffix = SCALES.find { |div, _| value.abs >= div }
+            divisor ? "#{format("%.2f", value / divisor)}#{suffix}" : value.round(2).to_s
+          end
+        end
+
         # Module-level cookie/crumb cache shared across all tool instances
         @cookie    = nil
         @crumb     = nil
@@ -60,6 +71,53 @@ module SQA
 
             raise "Yahoo Finance is rate-limiting requests (Too Many Requests); not retrying for #{wait.ceil}s"
           end
+
+          # Starts the rate-limit cooldown when Yahoo answered 429.
+          #
+          # @param response [#code]
+          # @raise [RuntimeError] for a 429 answer
+          def check_too_many!(response)
+            return unless response.code == 429
+
+            rate_limited!
+            raise "HTTP 429 Too Many Requests from Yahoo Finance"
+          end
+
+          # Starts the rate-limit cooldown when the crumb answer says so.
+          #
+          # @param crumb [String] the getcrumb answer
+          # @raise [RuntimeError] unless it looks like a real crumb
+          def check_crumb!(crumb)
+            rate_limited! if crumb.include?("Too Many")
+            raise "Failed to obtain Yahoo Finance crumb: #{crumb}" if bad_crumb?(crumb)
+          end
+
+          # @param crumb [String] the getcrumb answer
+          # @return [Boolean] true for an empty, error, rate-limit or oversized answer
+          def bad_crumb?(crumb)
+            crumb.empty? || crumb.include?("Too Many") || crumb.include?("error") || crumb.length > 60
+          end
+
+          # The Cookie header built from a curl cookie jar.
+          #
+          # @param lines [Array<String>] the jar's lines
+          # @return [String] "name=value; name=value"
+          # @raise [RuntimeError] when the jar holds no cookies
+          def cookie_header(lines)
+            cookies = lines.filter_map { cookie_pair(it) }.join("; ")
+            raise "No cookies obtained from Yahoo Finance" if cookies.empty?
+
+            cookies
+          end
+
+          # @param line [String] one cookie jar line
+          # @return [String, nil] "name=value", or nil for a comment, blank or short line
+          def cookie_pair(line)
+            return if line.start_with?("#") || line.strip.empty?
+
+            parts = line.chomp.split("\t")
+            "#{parts[5]}=#{parts[6]}" if parts.length >= 7
+          end
         end
 
         def cookie_and_crumb
@@ -80,38 +138,44 @@ module SQA
         end
 
         def quote_summary(symbol, modules)
-          mods    = Array(modules).join(",")
-          encoded = URI.encode_uri_component(symbol)
           YahooFinance.check_rate_limit!
-          cookie, crumb = cookie_and_crumb
+          response = summary_response(URI.encode_uri_component(symbol), Array(modules).join(","))
+          YahooFinance.check_too_many!(response)
+          summary_result(JsonReply.new(response).parse!(" from Yahoo Finance"), symbol)
+        end
 
-          response = HTTParty.get(
+        # The quoteSummary answer, asked again once with fresh auth after a 401/403.
+        #
+        # @param encoded [String] the URI-encoded symbol
+        # @param mods [String] comma-separated quoteSummary modules
+        # @return [HTTParty::Response]
+        def summary_response(encoded, mods)
+          response = get_summary(encoded, mods)
+          return response unless [401, 403].include?(response.code)
+
+          YahooFinance.auth_at = nil # invalidate cache, retry once
+          get_summary(encoded, mods)
+        end
+
+        # @param encoded [String] the URI-encoded symbol
+        # @param mods [String] comma-separated quoteSummary modules
+        # @return [HTTParty::Response]
+        def get_summary(encoded, mods)
+          cookie, crumb = cookie_and_crumb
+          HTTParty.get(
             "https://query2.finance.yahoo.com/v10/finance/quoteSummary/#{encoded}",
             query: { modules: mods, formatted: "false", crumb: crumb },
             headers: BASE_HEADERS.merge("Cookie" => cookie),
             timeout: 15
           )
+        end
 
-          if [401, 403].include?(response.code)
-            YahooFinance.auth_at = nil  # invalidate cache, retry once
-            cookie, crumb = cookie_and_crumb
-            response = HTTParty.get(
-              "https://query2.finance.yahoo.com/v10/finance/quoteSummary/#{encoded}",
-              query: { modules: mods, formatted: "false", crumb: crumb },
-              headers: BASE_HEADERS.merge("Cookie" => cookie),
-              timeout: 15
-            )
-          end
-
-          status = response.code
-          if status == 429
-            YahooFinance.rate_limited!
-            raise "HTTP 429 Too Many Requests from Yahoo Finance"
-          end
-          raise "HTTP #{status} from Yahoo Finance" unless response.success?
-
-          body = JSON.parse(response.body)
-          err  = body.dig("quoteSummary", "error")
+        # @param body [Hash] a parsed quoteSummary answer
+        # @param symbol [String]
+        # @return [Hash] the first result
+        # @raise [RuntimeError] for a Yahoo error or an empty result
+        def summary_result(body, symbol)
+          err = body.dig("quoteSummary", "error")
           raise err["description"] if err
 
           result = body.dig("quoteSummary", "result", 0)
@@ -130,9 +194,7 @@ module SQA
             headers: BASE_HEADERS.merge("Cookie" => cookie),
             timeout: 10
           )
-          return [] unless response.success?
-
-          JSON.parse(response.body)["news"] || []
+          JsonReply.new(response).data_or({})["news"] || []
         end
 
         # Handles both {raw: n, fmt: "..."} and plain numeric values
@@ -169,20 +231,7 @@ module SQA
         end
 
         def format_large_number(num)
-          return "N/A" if num.nil?
-
-          num = num.to_f
-          if num.abs >= 1_000_000_000_000
-            format("%.2fT", num / 1_000_000_000_000)
-          elsif num.abs >= 1_000_000_000
-            format("%.2fB", num / 1_000_000_000)
-          elsif num.abs >= 1_000_000
-            format("%.2fM", num / 1_000_000)
-          elsif num.abs >= 1_000
-            format("%.2fK", num / 1_000)
-          else
-            num.round(2).to_s
-          end
+          num.nil? ? "N/A" : LargeNumber.new(num.to_f).to_s
         end
 
         def epoch_to_date(timestamp)
@@ -203,6 +252,16 @@ module SQA
           cookie_path = cookie_file.path
           cookie_file.close
 
+          fetch_cookies(cookie_path)
+          crumb = fetch_crumb(cookie_path)
+          YahooFinance.check_crumb!(crumb)
+          [YahooFinance.cookie_header(File.readlines(cookie_path)), crumb]
+        ensure
+          discard(cookie_path)
+        end
+
+        # Visits finance.yahoo.com, saving its cookies into the jar.
+        def fetch_cookies(cookie_path)
           `curl -s -L \
             -c #{cookie_path.shellescape} \
             -H #{"User-Agent: #{BROWSER_UA}".shellescape} \
@@ -210,36 +269,24 @@ module SQA
             -H "Accept-Language: en-US,en;q=0.9" \
             "https://finance.yahoo.com/" \
             -o /dev/null 2>&1`
+        end
 
-          crumb = `curl -s \
+        # @return [String] the getcrumb answer for the jar's cookies, stripped
+        def fetch_crumb(cookie_path)
+          `curl -s \
             -b #{cookie_path.shellescape} \
             -H #{"User-Agent: #{BROWSER_UA}".shellescape} \
             -H "Accept: text/plain" \
             -H "Accept-Language: en-US,en;q=0.9" \
             -H "Referer: https://finance.yahoo.com" \
             "https://query2.finance.yahoo.com/v1/test/getcrumb" 2>&1`.strip
+        end
 
-          YahooFinance.rate_limited! if crumb.include?("Too Many")
-          raise "Failed to obtain Yahoo Finance crumb: #{crumb}" \
-            if crumb.empty? || crumb.include?("Too Many") || crumb.include?("error") || crumb.length > 60
-
-          lines      = File.readlines(cookie_path).reject { |l| l.start_with?("#") || l.strip.empty? }
-          cookie_str = lines.filter_map do |line|
-            parts = line.chomp.split("\t")
-            next if parts.length < 7
-
-            "#{parts[5]}=#{parts[6]}"
-          end.join("; ")
-
-          raise "No cookies obtained from Yahoo Finance" if cookie_str.empty?
-
-          [cookie_str, crumb]
-        ensure
-          begin
-            File.delete(cookie_path)
-          rescue StandardError
-            nil
-          end
+        # Deletes the file, ignoring any failure.
+        def discard(path)
+          File.delete(path)
+        rescue StandardError
+          nil
         end
       end
     end

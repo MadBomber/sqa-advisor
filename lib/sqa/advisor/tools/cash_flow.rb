@@ -12,35 +12,47 @@ module SQA
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
 
+        # Output key => Yahoo key, before and after free_cash_flow in each row.
+        FLOW_FIELDS = {
+          period: ["endDate", :date], operating_cash_flow: ["totalCashFromOperatingActivities", :large],
+          investing_cash_flow: ["totalCashflowsFromInvestingActivities", :large],
+          financing_cash_flow: ["totalCashFromFinancingActivities", :large],
+          capital_expenditures: ["capitalExpenditures", :large]
+        }.freeze
+        OTHER_FIELDS = {
+          depreciation_amortization: ["depreciation", :large], change_in_cash: ["changeInCash", :large],
+          dividends_paid: ["dividendsPaid", :large], stock_repurchases: ["repurchaseOfStock", :large]
+        }.freeze
+
         def execute(symbol:)
           symbol     = symbol.upcase.strip
           data       = quote_summary(symbol, ["cashflowStatementHistory"])
           statements = data.dig("cashflowStatementHistory", "cashflowStatements") || []
 
-          rows = statements.map do |s|
-            capex    = raw_value(s, "capitalExpenditures")&.to_f
-            op_cf    = raw_value(s, "totalCashFromOperatingActivities")&.to_f
-            free_cf  = op_cf && capex ? op_cf + capex : nil  # capex is negative in Yahoo data
-
-            {
-              period: epoch_to_date(raw_value(s, "endDate")),
-              operating_cash_flow: format_large_number(op_cf),
-              investing_cash_flow: format_large_number(raw_value(s,
-                                                                 "totalCashflowsFromInvestingActivities")),
-              financing_cash_flow: format_large_number(raw_value(s,
-                                                                 "totalCashFromFinancingActivities")),
-              capital_expenditures: format_large_number(capex),
-              free_cash_flow: format_large_number(free_cf),
-              depreciation_amortization: format_large_number(raw_value(s, "depreciation")),
-              change_in_cash: format_large_number(raw_value(s, "changeInCash")),
-              dividends_paid: format_large_number(raw_value(s, "dividendsPaid")),
-              stock_repurchases: format_large_number(raw_value(s, "repurchaseOfStock"))
-            }.compact
-          end
-
-          JSON.generate({ symbol: symbol, cash_flow_statements: rows })
+          JSON.generate({ symbol: symbol, cash_flow_statements: statements.map { cash_flow_row(it) } })
         rescue StandardError => e
           "Error fetching cash flow for #{symbol}: #{e.message}"
+        end
+
+        # One year's cash flows, formatted.
+        #
+        # @param statement [Hash] a cashflowStatements entry
+        # @return [Hash]
+        def cash_flow_row(statement)
+          { **fields(statement, FLOW_FIELDS),
+            free_cash_flow: format_large_number(free_cash_flow(statement)),
+            **fields(statement, OTHER_FIELDS) }
+        end
+
+        # Operating cash flow plus capital expenditures (negative in Yahoo data),
+        # or nil when either is missing.
+        #
+        # @param statement [Hash] a cashflowStatements entry
+        # @return [Float, nil]
+        def free_cash_flow(statement)
+          op_cf = raw_value(statement, "totalCashFromOperatingActivities")
+          capex = raw_value(statement, "capitalExpenditures")
+          op_cf && capex ? op_cf.to_f + capex.to_f : nil
         end
       end
     end

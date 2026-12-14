@@ -22,14 +22,22 @@ module SQA
           summary = fetch_summary(title)
           return "Could not retrieve Wikipedia summary for '#{title}'." unless summary
 
-          JSON.generate({
+          JSON.generate(summary_fields(summary))
+        rescue StandardError => e
+          "Wikipedia search error for '#{query}': #{e.message}"
+        end
+
+        # The summary's title, description, extract and page URL, without the missing ones.
+        #
+        # @param summary [Hash] a Wikipedia REST page summary
+        # @return [Hash]
+        def summary_fields(summary)
+          {
             title: summary["title"],
             description: summary["description"],
             extract: summary["extract"],
             url: summary.dig("content_urls", "desktop", "page")
-          }.compact)
-        rescue StandardError => e
-          "Wikipedia search error for '#{query}': #{e.message}"
+          }.compact
         end
 
         private

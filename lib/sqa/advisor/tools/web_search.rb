@@ -42,10 +42,7 @@ module SQA
             timeout: 10
           )
 
-          raise "HTTP #{response.code}" unless response.success?
-
-          data   = JSON.parse(response.body)
-          result = extract_result(query, data)
+          result = extract_result(query, JsonReply.new(response).parse!)
 
           if result.nil?
             return "No direct answer found for '#{query}'. " \

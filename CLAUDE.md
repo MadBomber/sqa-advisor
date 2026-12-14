@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 bundle install
-bundle exec rake test                         # run all tests
+asgard test                                   # run all tests (bundle exec minitest)
 ruby -Ilib:test test/sqa/test_advisor.rb      # run a single test file
 bundle exec ruby -Ilib:test test/tools/test_calculator.rb
 bin/sqa-advisor                               # launch interactive REPL

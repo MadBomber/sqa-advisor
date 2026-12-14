@@ -28,17 +28,23 @@ module SQA
 
         def execute(symbol:)
           symbol = symbol.upcase.strip
-          data   = quote_summary(symbol, %w[summaryDetail defaultKeyStatistics])
+          JSON.generate(dividend_info(symbol, quote_summary(symbol, %w[summaryDetail defaultKeyStatistics])))
+        rescue StandardError => e
+          fallback_dividends(symbol, e)
+        end
 
+        # The tool's output for a Yahoo quoteSummary answer.
+        #
+        # @param symbol [String]
+        # @param data [Hash] the summaryDetail and defaultKeyStatistics modules
+        # @return [Hash]
+        def dividend_info(symbol, data)
           detail = data["summaryDetail"]
           pays   = raw_value(detail, "dividendRate").to_f.positive?
           result = { symbol: symbol, pays_dividend: pays, **fields(detail, DETAIL_FIELDS),
                      **fields(data["defaultKeyStatistics"], STATS_FIELDS) }
           result[:note] = NO_DIVIDEND unless pays
-
-          JSON.generate(result)
-        rescue StandardError => e
-          fallback_dividends(symbol, e)
+          result
         end
 
         # Dividend history from FMP after Yahoo failed, as JSON, or an error string.

@@ -29,30 +29,52 @@ module SQA
         # After stripping known function names/constants, only these characters remain
         ALLOWED_CHARS = %r{\A[\d\s+\-*/().]*\z}
 
+        INVALID_CHARS = "Error: Expression contains invalid characters. " \
+                        "Allowed: numbers, +, -, *, /, ^, (), " \
+                        "and functions: sqrt, log, log10, exp, sin, cos, tan, pi"
+
         def execute(expression:)
-          expr = expression.strip.gsub(",", "").gsub("^", "**")
+          expr = normalize(expression)
+          return INVALID_CHARS unless allowed?(expr)
 
-          cleaned = expr.gsub(FUNC_NAMES_RE, "").gsub(/\be\b/, "")
-          unless cleaned.match?(ALLOWED_CHARS)
-            return "Error: Expression contains invalid characters. " \
-                   "Allowed: numbers, +, -, *, /, ^, (), " \
-                   "and functions: sqrt, log, log10, exp, sin, cos, tan, pi"
-          end
-
-          safe_expr = FUNC_SUBS.reduce(expr) { |e, (pat, rep)| e.gsub(pat, rep) }
-          safe_expr = safe_expr.gsub(/\be\b/, "Math::E")
-
-          result = eval_expr(safe_expr)
-
-          JSON.generate({
-                          expression: expression,
-                          result: result,
-                          formatted: (result % 1).zero? ? result.to_i.to_s : result.round(10).to_s
-                        })
+          result = eval_expr(to_ruby(expr))
+          JSON.generate({ expression: expression, result: result, formatted: format_result(result) })
         rescue ZeroDivisionError
           "Error: Division by zero."
         rescue SyntaxError, StandardError => e
           "Error evaluating '#{expression}': #{e.message}"
+        end
+
+        # Strips whitespace and thousands separators; ^ becomes **.
+        #
+        # @param expression [String]
+        # @return [String]
+        def normalize(expression)
+          expression.strip.delete(",").gsub("^", "**")
+        end
+
+        # True when only numbers, operators, parentheses and known functions remain.
+        #
+        # @param expr [String] a normalized expression
+        # @return [Boolean]
+        def allowed?(expr)
+          expr.gsub(FUNC_NAMES_RE, "").gsub(/\be\b/, "").match?(ALLOWED_CHARS)
+        end
+
+        # Maps the function names and the constants pi and e onto Math.
+        #
+        # @param expr [String] a normalized, allowed expression
+        # @return [String]
+        def to_ruby(expr)
+          FUNC_SUBS.reduce(expr) { |text, (pat, rep)| text.gsub(pat, rep) }.gsub(/\be\b/, "Math::E")
+        end
+
+        # A whole number without its decimal point, otherwise rounded to 10 places.
+        #
+        # @param result [Float]
+        # @return [String]
+        def format_result(result)
+          (result % 1).zero? ? result.to_i.to_s : result.round(10).to_s
         end
 
         private
