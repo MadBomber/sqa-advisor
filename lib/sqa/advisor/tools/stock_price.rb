@@ -7,10 +7,12 @@ module SQA
         include YahooFinance
         include PriceHistory
 
-        description "Get the current stock price and key market metrics for a ticker symbol. " \
-                    "Returns price, change, volume, market cap, 52-week range, P/E ratio, beta, and EPS. " \
-                    "If the live quote is unavailable, returns the same price statistics computed from " \
-                    "SQA's stored daily bars (last close, 52-week range, average volume, trailing returns)."
+        description "Get a stock's price and key market metrics. The price comes from SQA's market store " \
+                    "(sqa.db), brought up to date first: the latest daily close and its date, change from " \
+                    "the previous close, 52-week range, average volume and trailing returns. When Yahoo " \
+                    "Finance answers, a `live` section adds the intraday price, market cap, P/E, EPS and " \
+                    "beta; when it does not, the stored close still stands. Outside market hours the " \
+                    "latest stored close is the current price."
 
         PRICE_FIELDS = {
           currency: "currency", exchange: "exchangeName", current_price: "regularMarketPrice",
@@ -26,33 +28,52 @@ module SQA
         STATS_FIELDS = { eps_ttm: ["trailingEps", :round_2], price_to_book: ["priceToBook", :round_2] }.freeze
 
         NO_LIVE_FIELDS = "Market cap, P/E, EPS, beta and intraday prices need the live quote and are not " \
-                         "included; the price is the last stored daily close, not a live price."
+                         "included; the price is the latest stored daily close."
+
+        STORE_SOURCE = "SQA market store (daily bars)"
 
         # Failures of this tool do not close the Yahoo source in FailureGuard:
-        # it answers from the market store when Yahoo is rate-limiting.
+        # its price comes from the market store, so Yahoo rate limits do not stop it.
         def self.failure_source = "Stock Price"
 
+        # The stored quote, with Yahoo's live fields when Yahoo answers; the
+        # live quote alone when the store has nothing and cannot fetch.
         def execute(symbol:)
           symbol = symbol.upcase.strip
-          JSON.generate(live_quote(symbol))
+          JSON.generate(stored_quote(symbol))
         rescue StandardError => e
-          stored_quote(symbol, e)
+          live_only(symbol, e)
         end
 
-        # The quote rebuilt from stored daily bars, as JSON, or an error string.
+        # The quote from stored daily bars (refreshed first), plus the live
+        # fields or why they are missing.
         #
         # @param symbol [String]
-        # @param live_error [Exception] why the live quote failed
-        # @return [String]
-        def stored_quote(symbol, live_error)
+        # @return [Hash]
+        # @raise [StandardError] when nothing is stored and nothing can be fetched
+        def stored_quote(symbol)
           rows = price_history(symbol, range: "1y")
           raise "no stored daily bars" if rows.empty?
 
-          JSON.generate({ symbol: symbol, source: "SQA market store (daily bars)",
-                          live_quote_error: live_error.message, **PriceStats.summary(rows), note: NO_LIVE_FIELDS })
+          { symbol: symbol, source: STORE_SOURCE, **PriceStats.summary(rows), **live_section(symbol) }
+        end
+
+        # @return [Hash] live: Yahoo's quote, or live_quote_error and a note when Yahoo fails
+        def live_section(symbol)
+          { live: live_quote(symbol) }
         rescue StandardError => e
-          "Error fetching stock price for #{symbol}: #{live_error.message}; " \
-          "stored price history is also unavailable: #{e.message}"
+          { live_quote_error: e.message, note: NO_LIVE_FIELDS }
+        end
+
+        # @param symbol [String]
+        # @param stored_error [Exception] why the stored quote failed
+        # @return [String] Yahoo's quote as JSON, or an error naming both failures
+        def live_only(symbol, stored_error)
+          reason = stored_error.message
+          JSON.generate({ **live_quote(symbol), source: "Yahoo Finance (live)", stored_error: reason })
+        rescue StandardError => e
+          "Error fetching stock price for #{symbol}: stored price history is unavailable " \
+          "(#{reason}) and the live quote failed: #{e.message}"
         end
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL, BRK-B)"

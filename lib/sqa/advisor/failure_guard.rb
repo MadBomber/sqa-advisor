@@ -118,8 +118,8 @@ module SQA
       end
     end
 
-    # Extended onto each tool instance the Agent hands to RubyLLM, so every
-    # call passes through the agent's FailureGuard. Wraps #call rather than
+    # Extended onto each tool instance a team member (or the MCP server) is
+    # given, so every call passes through one FailureGuard. Wraps #call rather than
     # #execute so RubyLLM still validates arguments against execute's signature.
     module GuardedTool
       # @param source [String, nil] the source the tool's failures count
@@ -132,11 +132,12 @@ module SQA
       end
 
       # Tools sharing the Yahoo mixin share Yahoo's rate limit, unless the tool
-      # names its own source (`self.failure_source`) because it has a fallback
-      # that still works while Yahoo is rate-limiting.
+      # names its own source (`self.failure_source`) or tries other sources
+      # after Yahoo (`Tools::SourceChain`), so it still works while Yahoo is
+      # rate-limiting.
       def self.source_for(klass)
         return klass.failure_source if klass.respond_to?(:failure_source)
-        return "Yahoo Finance" if klass.include?(Tools::YahooFinance)
+        return "Yahoo Finance" if klass.include?(Tools::YahooFinance) && !klass.include?(Tools::SourceChain)
 
         klass.name.split("::").last.gsub(/(?<=[a-z])(?=[A-Z])/, " ")
       end

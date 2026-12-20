@@ -137,8 +137,9 @@ class TestStrategyLab < Minitest::Test
   end
 
   def test_agent_registers_the_tool_and_prompt_carries_the_rules
-    assert_includes SQA::Advisor::Agent::TOOLS, Tool
-    assert_match(/compares it with buy-and-hold/, SQA::Advisor::Prompts::SYSTEM_PROMPT)
-    assert_match(/stays refused/, SQA::Advisor::Prompts::SYSTEM_PROMPT)
+    assert_includes SQA::Advisor::Team::TOOLS, Tool
+    forecaster = File.read(File.join(SQA::Advisor::Team::PROMPTS_DIR, "forecaster.md"))
+    assert_match(/compares it with buy-and-hold/, forecaster)
+    assert_match(/do not re-run/, forecaster)
   end
 end

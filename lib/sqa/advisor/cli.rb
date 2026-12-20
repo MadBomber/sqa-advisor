@@ -8,8 +8,7 @@ module SQA
   module Advisor
     # The interactive `sqa-advisor` REPL. bin/sqa-advisor only calls #run.
     class CLI
-      DEFAULT_MODEL = "claude-sonnet-4-6"
-      EXIT_WORDS    = %w[exit quit bye].freeze
+      EXIT_WORDS = %w[exit quit bye].freeze
 
       attr_reader :options
 
@@ -19,24 +18,28 @@ module SQA
         @env     = env
         @options = parse_options(argv.dup)
         @paint   = Terminal::Painter.new(enabled: options[:color])
-        @agent   = nil
-        @stream  = nil
-        @mcp     = nil
+        @agent = @stream = @mcp = nil
       end
 
       def parse_options(argv)
-        opts   = { model: @env.fetch("SQA_ADVISOR_MODEL", DEFAULT_MODEL), debug: false, preload_mode: :update,
-                   color: color_terminal?, open: false, mcp_config: McpServers.config_path(@env) }
+        opts   = { model: @env["SQA_ADVISOR_MODEL"], fast_model: @env["SQA_ADVISOR_FAST_MODEL"], debug: false,
+                   preload_mode: :update, color: color_terminal?, open: false, skills: Team::Skills.enabled?(@env),
+                   mcp_config: McpServers.config_path(@env), provider: @env["SQA_ADVISOR_PROVIDER"] }
         parser = option_parser(opts)
         parser.parse!(argv)
-        opts.merge(help: parser.to_s, args: argv)
+        opts.merge(ModelSpec.options(opts), help: parser.to_s, args: argv)
       end
 
       # A declarative list of switches, all writing into the options hash.
       # :reek:FeatureEnvy :reek:TooManyStatements
       def option_parser(opts)
         parser = OptionParser.new("Usage: sqa-advisor [options]\n       sqa-advisor --preload SYMBOLS|FILE ...")
-        parser.on("-m", "--model MODEL", "LLM model (default: #{opts[:model]})") { |model| opts[:model] = model }
+        parser.on("-m", "--model [PROVIDER/]MODEL", "The team's model, e.g. anthropic/claude-sonnet-4-6 " \
+                                                    "(default: robot_lab's configured model)") { |model| opts[:model] = model }
+        parser.on("--fast-model [PROVIDER/]MODEL", "The planner's and tool helpers' model (default: --model)") do |model|
+          opts[:fast_model] = model
+        end
+        parser.on("--provider NAME", "Provider for a model given without a PROVIDER/ prefix") { opts[:provider] = it }
         parser.on("-d", "--debug", "Show sqa's internal API error log") { opts[:debug] = true }
         parser.on("-p", "--preload", "Store daily bars for the symbols (or files of symbols) given, then exit") do
           opts[:action] = :preload
@@ -46,6 +49,12 @@ module SQA
         end
         parser.on("--mcp-config PATH", "MCP servers file (default: #{opts[:mcp_config]})") { |path| opts[:mcp_config] = path }
         parser.on("--no-mcp", "Start no MCP servers") { opts[:mcp_config] = nil }
+        parser.on("--mcp-server", "Serve the advisor's tools over MCP on stdio (used by --provider claude_code)") do
+          opts[:action] = :mcp_server
+        end
+        parser.on("--[no-]skills", "Give the robots their analyst skills (default: on; SQA_ADVISOR_SKILLS=off)") do |on|
+          opts[:skills] = on
+        end
         parser.on("-o", "--open", "Open each PriceDashboard page in the browser as it is written") { opts[:open] = true }
         parser.on("--[no-]color", "Force color on or off") { |color| opts[:color] = color }
         parser.on("-v", "--version", "Print the version") { opts[:action] = :version }
@@ -59,6 +68,7 @@ module SQA
         when :help    then say(options[:help])
         when :version then say("sqa-advisor #{VERSION}")
         when :preload then preload(Preloader.symbols(options[:args]))
+        when :mcp_server then McpServer.serve(options)
         else start_session
         end
       end
@@ -82,9 +92,14 @@ module SQA
         2
       end
 
+      # Shows the models the team's robots resolved to (provider/model, as
+      # RubyLLM routed them); before the team exists, the models as given.
       def banner
+        main, fast = @agent&.models || [ModelSpec.of(options, :model).label, ModelSpec.of(options, :fast_model).label]
         box([["SQA Advisor  ·  AI Investment Analyst", :bold, :white],
-             ["Model: #{options[:model]}"],
+             ["Model: #{main}  ·  fast: #{fast}"],
+             ["Team: planner → #{Team.specialist_names.join(', ')} → writer"],
+             ["Skills: #{options[:skills] ? "on (#{Team::Skills.names.size})" : 'off'}"],
              *[@mcp&.banner_line].compact.map { [it] },
              ["Commands: reset · exit   (Ctrl+C stops an answer, Ctrl+D quits)", :dim]])
       end
@@ -134,11 +149,9 @@ module SQA
       end
 
       def start_session
-        return missing_key unless @env["ANTHROPIC_API_KEY"] || @env["OPENAI_API_KEY"]
-
         @mcp = start_mcp
-        greet
         @agent = build_agent
+        greet
         repl
       rescue StandardError => e
         @err.puts(@paint.call("Failed to start SQA Advisor: #{e.message}", :red))
@@ -152,18 +165,13 @@ module SQA
         @out.puts(banner, "")
       end
 
-      def missing_key
-        @err.puts("No API key found. Set ANTHROPIC_API_KEY or OPENAI_API_KEY (e.g. in .env).")
-        1
-      end
-
       def build_agent
         Tools::PriceDashboard.open_in_browser(options[:open])
-        reporter = Terminal::ToolReporter.new(out: @out, painter: @paint)
-        Agent.new(model: options[:model], mcp: @mcp || McpServers.new([])).around_tool_call do |tool_call, &run|
-          @stream&.flush
-          reporter.report(tool_call) { quietly(&run) }
-        end
+        team = Team.new(model: ModelSpec.of(options, :model), fast: ModelSpec.of(options, :fast_model),
+                        mcp: @mcp || McpServers.new([]), skills: options[:skills],
+                        observer: Terminal::TeamReporter.new(out: @out, painter: @paint))
+        RubyLLM.logger.level = options[:debug] ? Logger::DEBUG : Logger::WARN # robot_lab's development default is debug
+        team
       end
 
       # sqa reports fetch fallbacks with Kernel#warn; that belongs in the tool
@@ -211,7 +219,7 @@ module SQA
       def answer(input)
         @out.puts("", @paint.call("Advisor ▸", :bold, :magenta))
         @stream = output_stream
-        @agent.ask(input) { |chunk| @stream.write(chunk.content.to_s) }
+        ask_team(input)
       rescue Interrupt
         notice("[Interrupted]", :yellow)
       rescue StandardError => e
@@ -219,6 +227,11 @@ module SQA
       ensure
         @stream&.flush
         @stream = nil
+      end
+
+      # The team's answer streams into the output; sqa's warnings stay hidden.
+      def ask_team(input)
+        quietly { @agent.ask(input) { |chunk| @stream.write(chunk.content.to_s) } }
       end
 
       # Prints a styled status line after whatever the answer stream holds.

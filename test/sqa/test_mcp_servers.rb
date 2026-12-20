@@ -52,14 +52,6 @@ class TestMcpServers < Minitest::Test
   YAML
 
   # Agent#initialize configures RubyLLM from ENV; a chat needs a key, never a request.
-  def with_api_key
-    saved = ENV.fetch("ANTHROPIC_API_KEY", nil)
-    ENV["ANTHROPIC_API_KEY"] = "test-key"
-    yield
-  ensure
-    ENV["ANTHROPIC_API_KEY"] = saved
-  end
-
   def server(name, mcp, note: nil) = Servers::Server.new(name:, mcp:, note:)
 
   # --- config ----------------------------------------------------------------
@@ -129,14 +121,17 @@ class TestMcpServers < Minitest::Test
 
   # --- agent and guard -----------------------------------------------------------
 
-  def test_agent_offers_mcp_tools_and_names_the_servers_in_its_instructions
+  def test_the_data_analyst_gets_mcp_tools_and_the_servers_notes
     servers = Servers.new([server("peekaboo", FakeMcp.new(tools: [FakeTool.new("peekaboo_see")]), note: "screen")])
-    agent   = with_api_key { SQA::Advisor::Agent.new(model: "claude-sonnet-4-6", mcp: servers) }
-    chat    = agent.instance_variable_get(:@chat)
+    saved   = RubyLLM.config.anthropic_api_key
+    RubyLLM.config.anthropic_api_key ||= "test-key"
+    analyst = SQA::Advisor::Team.new(model: SQA::Advisor::ModelSpec.new(model: "claude-sonnet-4-6", provider: "anthropic"),
+                                     mcp: servers).specialists.first
 
-    assert_includes chat.tools.keys.map(&:to_s), "peekaboo_see"
-    assert_equal SQA::Advisor::Agent::TOOLS.size + 1, chat.tools.size
-    assert_match(/peekaboo \(tools named peekaboo_\*\): screen/, chat.messages.first.content.to_s)
+    assert_includes analyst.local_tools.map(&:name), "peekaboo_see"
+    assert_match(/peekaboo \(tools named peekaboo_\*\): screen/, analyst.system_prompt.to_s + analyst.chat.messages.map(&:content).join)
+  ensure
+    RubyLLM.config.anthropic_api_key = saved
   end
 
   def test_mcp_tool_failures_count_against_their_server

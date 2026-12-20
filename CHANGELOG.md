@@ -1,4 +1,31 @@
 ## [Unreleased]
+- Analyst skills: eight AgentSkills-format skills
+  (`lib/sqa/advisor/skills/<name>/SKILL.md`) adapted from the training
+  manuals beside them, given to the robots as robot_lab template skills
+  (each robot's list is fixed: `Member#skills`, `Team::Skills::WRITER`).
+  `--no-skills` or `SQA_ADVISOR_SKILLS=off` runs without them, to compare
+  answers; the banner shows which.
+- Fix: the four specialists were built with no system prompt. Every one
+  was passed `mcp_notes: nil`, which prompt_manager counts as a missing
+  required parameter, so rendering was put off to a run that never
+  passed context. Only the data analyst now gets `mcp_notes`, as a String.
+- Fundamentals and news no longer depend on Yahoo Finance alone. Each tool
+  tries its sources in order (`Tools::SourceChain`) and names the one that
+  answered (`source`) and those passed over (`sources_unavailable`):
+  - IncomeStatement, BalanceSheet, CashFlow: Yahoo, SEC EDGAR (through
+    sqa-fv, cached), Alpha Vantage, FMP.
+  - StockInfo, StockDividends: Yahoo, Finviz, Alpha Vantage, FMP, SEC EDGAR.
+  - StockRecommendations: Yahoo, Finviz (consensus score, mean target,
+    rating changes), Alpha Vantage.
+  - StockNewsSentiment: Yahoo, Alpaca (Benzinga), Finviz, Alpha Vantage.
+  These tools count their own failures in `FailureGuard`, so a Yahoo
+  rate limit no longer closes them. Alpha Vantage answers are memoized,
+  paced, and redacted (its daily-limit message quotes the API key).
+- New `MarketSentiment` tool (data analyst): short interest, float,
+  insider and institutional ownership and their change, recent insider
+  transactions with SEC links, next earnings date, peers and ETFs holding
+  the stock, from Finviz through `SQA::Finviz` (needs the sqa release
+  that adds it).
 - Require `sqa >= 0.0.39`, the first released `sqa` with the SQLite market
   store and `SQA::Lab` (the earlier `>= 0.4.0` floor named a version that
   was never released).

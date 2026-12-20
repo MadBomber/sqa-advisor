@@ -98,11 +98,12 @@ class TestToolHelpers < Minitest::Test
     assert_equal "2026-01-01", row[:period]
     assert_nil Tools::CashFlow.new.free_cash_flow({})
 
-    info = Tools::StockDividends.new.dividend_info("X", { "summaryDetail" => {} })
+    info = Tools::StockDividends.new.dividend_info({ "summaryDetail" => {} })
     assert_equal Tools::StockDividends::NO_DIVIDEND, info[:note]
 
-    recs = Tools::StockRecommendations.new.recommendations("X", {})
-    assert_equal({ symbol: "X", consensus_by_period: [], recent_analyst_actions: [] }, recs)
+    recs = Tools::StockRecommendations.new.recommendations({ "financialData" => { "targetMeanPrice" => 9.5 } })
+    assert_equal({ target_price_mean: 9.5, consensus_by_period: [], recent_analyst_actions: [] }, recs)
+    assert_raises(RuntimeError) { Tools::StockRecommendations.new.recommendations({}) }
 
     page = { "title" => "T", "content_urls" => { "desktop" => { "page" => "u" } } }
     assert_equal({ title: "T", url: "u" }, Tools::Wikipedia.new.summary_fields(page))

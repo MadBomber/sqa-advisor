@@ -26,9 +26,13 @@ Gem::Specification.new do |spec|
   spec.add_dependency "myway_config"  # XDG-aware configuration management (extends anyway_config)
   spec.add_dependency "ostruct"
   spec.add_dependency "readline"
+  spec.add_dependency "robot_lab", ">= 0.6.4" # the advisor team: robots, network, prompt templates
   spec.add_dependency "ruby_llm", ">= 2.2.3" # built-in MCP client (RubyLLM.mcp)
+  spec.add_dependency "ruby_llm-providers-claude_code", ">= 0.0.1" # registers the claude_code provider
   spec.add_dependency "sqa", ">= 0.0.39" # first release with the SQLite market store and SQA::Lab
   spec.add_dependency "sqa-chart", ">= 0.1.0" # PriceChart tool: Vega-Lite via vl-convert, imgcat display
+  spec.add_dependency "sqa-cb", ">= 0.0.1" # CrystalBall tool: historical replay projection, backtest, odds
+  spec.add_dependency "sqa-fv", ">= 0.0.1" # FairValue tool: valuation models over SEC EDGAR statements
 
   spec.add_development_dependency "debug_me"
   spec.add_development_dependency "flay"

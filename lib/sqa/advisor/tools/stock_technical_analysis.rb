@@ -278,10 +278,7 @@ module SQA
             }
           PROMPT
 
-          predictor = RubyLLM.chat(model: "claude-haiku-4-5-20251001")
-          response  = predictor.ask(prompt)
-
-          json_text = response.content.match(/\{.*\}/m)&.[](0)
+          json_text = Helpers.ask(:predictor, prompt).match(/\{.*\}/m)&.[](0)
           if json_text
             JSON.parse(json_text)
           else

@@ -119,9 +119,9 @@ class TestFailureGuard < Minitest::Test
     assert_match(/Invalid tool arguments/, tool.call.to_s)
   end
 
-  def test_yahoo_tools_share_one_source
-    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::BalanceSheet)
-    assert_equal "Yahoo Finance", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::IncomeStatement)
+  def test_tools_with_a_source_chain_count_their_own_failures
+    assert_equal "Balance Sheet", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::BalanceSheet)
+    assert_equal "Income Statement", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::IncomeStatement)
     assert_equal "Calculator", SQA::Advisor::GuardedTool.source_for(SQA::Advisor::Tools::Calculator)
   end
 end

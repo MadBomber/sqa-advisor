@@ -15,3 +15,8 @@ gemspec
 gem "sqa",     path: "../sqa"
 gem "sqa-tai", path: "../sqa-tai"
 gem "sqa-chart", path: "../sqa-chart"
+gem "sqa-fv", path: "../sqa-fv"
+gem "sqa-cb", path: "../sqa-cb"
+gem "sqa-bi", path: "../sqa-bi"
+gem "robot_lab", path: "../../robot_lab_project/robot_lab"
+gem "ruby_llm-providers-claude_code", path: "../../ruby_llm-providers_project/claude_code"

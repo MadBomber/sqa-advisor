@@ -1,27 +1,31 @@
 # SQA Advisor
 
-An AI-powered investment advisor that combines Claude (via [RubyLLM](https://github.com/crmne/ruby_llm)) with the [SQA](https://github.com/MadBomber/sqa) technical analysis library and Yahoo Finance data. Ask questions about any stock in plain English and receive a structured Markdown report covering fundamentals, technicals, news sentiment, and a recommendation.
+An AI-powered investment advisor: a team of [robot_lab](https://github.com/MadBomber/robot_lab) robots, on any model [RubyLLM](https://github.com/crmne/ruby_llm) can reach, working with the [SQA](https://github.com/MadBomber/sqa) technical analysis library and Yahoo Finance data. Ask questions about any stock in plain English and receive a structured Markdown report covering fundamentals, technicals, news sentiment, and a recommendation.
 
 ## Features
 
 - **Conversational REPL** — interactive `sqa-advisor` CLI with readline history
-- **18 tools** automatically selected and invoked by the LLM:
-  - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment
+- **A robot team** — a planner picks the specialists a request needs (data analyst, valuation analyst, technician, forecaster), they work in parallel with their own tools, and a writer composes the answer
+- **22 tools**, each owned by one specialist:
+  - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment, short interest / ownership / insider trades (`MarketSentiment`, from Finviz)
   - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, strategy signals, and 52-week range / trailing returns
   - Any of ~130 TA-Lib indicators by name, including candlestick patterns (`Indicator`)
   - Risk metrics via `SQA::RiskManager`: volatility, max drawdown, Sharpe/Sortino/Calmar, VaR/CVaR, beta vs a benchmark, ATR stop (`RiskMetrics`)
   - Strategy backtests with validation via `SQA::Lab` (`StrategyLab`)
+  - A crystal-ball projection by [sqa-cb](../sqa-cb): the moves the stock made around the same date in past years, replayed forward, shrunk by its own backtest, with an 80% range and Bayesian odds (`CrystalBall`)
+  - Fair values and financial health scores from SEC EDGAR statements by [sqa-fv](../sqa-fv): DCF, dividend discount, excess return, EPV, Graham Number, Lynch, CAPM, WACC, ROIC, Piotroski, Altman Z, Beneish, each with its assumptions and their source (`FairValue`; needs `SEC_USER_AGENT`)
   - Price charts (candlesticks or a line, moving averages, volume) drawn by [sqa-chart](../sqa-chart) and shown inline in the report under iTerm2 (`PriceChart`)
   - Interactive HTML technical dashboards from sqa-chart, opened in a browser from a link in the report, or automatically with `--open` (`PriceDashboard`)
-  - When Yahoo Finance is rate-limiting: prices from SQA's stored daily bars, company info and dividends from Financial Modeling Prep (with `FMP_API_KEY`)
+  - Prices from SQA's market store (the latest stored close and its date), with Yahoo's live quote added when it answers
+  - Company info, financial statements, dividends, analyst ratings and news from Yahoo Finance, falling back on their own to Finviz's quote page (no key), SEC EDGAR filings (`SEC_USER_AGENT`), Alpaca news (`APCA_API_KEY_ID` + `APCA_API_SECRET_KEY`), Alpha Vantage (`AV_API_KEY`) and Financial Modeling Prep (`FMP_API_KEY`); each answer names the source that answered
   - Utilities: currency conversion, calculator, date parsing, Wikipedia, web search
-- **Structured 9-section reports** — Company Overview → Technical Analysis → Investment Recommendation
-- **Multi-provider LLM support** — defaults to Claude, switchable to OpenAI via env var
+- **Structured reports** — Company Overview → Fair Value → Technical Analysis → Projection → Investment Recommendation
+- **Any provider** — robot_lab routes each robot to its model's provider (Anthropic, OpenAI, OpenRouter, Ollama, ...)
 
 ## Requirements
 
 - Ruby >= 4.0
-- An Anthropic API key (or OpenAI API key)
+- An API key for the provider of the model you choose (robot_lab reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, ...)
 - The [sqa](https://github.com/MadBomber/sqa) gem (provides TA-Lib bindings)
 
 ## Installation
@@ -47,14 +51,13 @@ cp .env.example .env
 ```
 
 ```dotenv
-# Required — defaults to Claude
+# The key for your model's provider (robot_lab reads it)
 ANTHROPIC_API_KEY=your_anthropic_key_here
-
-# Alternative: use OpenAI instead
 # OPENAI_API_KEY=your_openai_key_here
 
-# Optional: override the default model (default: claude-sonnet-4-6)
-# SQA_ADVISOR_MODEL=claude-opus-4-7
+# Optional: the team's model and the planner's (default: robot_lab's configured model)
+# SQA_ADVISOR_MODEL=anthropic/claude-sonnet-4-6
+# SQA_ADVISOR_FAST_MODEL=anthropic/claude-haiku-4-5
 
 # Optional: where PriceChart saves PNGs and PriceDashboard its HTML pages
 # (default: a sqa-advisor-charts temp directory)
@@ -74,17 +77,19 @@ bundle exec sqa-advisor
 ```
 
 ```
-+---------------------------------------------------+
-|   SQA Advisor  --  AI Investment Analyst          |
-|   Powered by Claude + SQA + Yahoo Finance         |
-|   Type 'exit', 'quit', or Ctrl+D to quit         |
-|   Type 'reset' to start a new conversation       |
-+---------------------------------------------------+
+╭────────────────────────────────────────────────────────────────────────────────╮
+│ SQA Advisor  ·  AI Investment Analyst                                          │
+│ Model: anthropic/claude-sonnet-4-6  ·  fast: anthropic/claude-haiku-4-5        │
+│ Team: planner → data_analyst, valuation_analyst, technician, forecaster → writer │
+│ Commands: reset · exit   (Ctrl+C stops an answer, Ctrl+D quits)                │
+╰────────────────────────────────────────────────────────────────────────────────╯
 
-You: analyze AAPL
-You: compare MSFT and GOOGL on cash flow
-You: what is NVDA's RSI and is it overbought?
-You: reset
+You ▸ What does the crystal ball project for HL over the next 21 trading days?
+
+Advisor ▸
+  ▸ plan · forecaster
+  ⚙ forecaster · Crystal Ball · HL · days=21 ✓ 1.1s
+...
 ```
 
 ### Preloading a watchlist
@@ -141,18 +146,59 @@ model can ask it to do -- including clicking and typing in your logged-in
 browser. Use `--no-mcp` to start without them, or `--mcp-config PATH` for
 another file.
 
+### Choosing the models
+
+`-m` / `SQA_ADVISOR_MODEL` names the model of the specialists and the writer;
+`--fast-model` / `SQA_ADVISOR_FAST_MODEL` the planner's and the tools' own
+helper robots' (default: the same model). Each takes `provider/model`
+(`anthropic/claude-sonnet-4-6`, `openai/gpt-4.1`,
+`openrouter/anthropic/claude-haiku-4.5`) or a bare model with `--provider` /
+`SQA_ADVISOR_PROVIDER`. The prefix counts as a provider only when RubyLLM has
+one of that name, and only the first slash splits. With no model the team
+runs on robot_lab's configured model (`~/.config/robot_lab/robot_lab.yml`,
+`ROBOT_LAB_*`). The advisor only splits the name; robot_lab and RubyLLM pick
+the provider, read its key and make the calls.
+
+### The team
+
+Every request runs one robot_lab network:
+
+```
+planner  →  data_analyst · valuation_analyst · technician · forecaster  →  writer
+            (in parallel; only those the planner names do any work)
+```
+
+The planner (no tools) names the specialists the request needs, with a brief
+for each; a greeting needs none. Each specialist has only its own tools and
+writes a report; the `⚙` lines name the robot that called each tool. The
+writer (no tools) answers from the reports and streams the answer. Every
+robot keeps its chat across requests, so follow-ups have their context;
+`reset` starts over. The prompts are robot_lab templates in
+`lib/sqa/advisor/prompts/`.
+
+The `claude_code` provider runs the robots on the Claude Code CLI's login, no
+API key needed (`-m claude_code/sonnet`). Its tools work through
+[ruby_llm-providers-claude_code](https://github.com/madbomber/ruby_llm-providers-claude_code)'s
+tool bridge (unreleased, after 0.0.2): each specialist's run serves that
+robot's tools to `claude -p` from a private MCP server inside the advisor's
+process, so the tool guards and `⚙` lines work as on any other provider, and
+parallel specialists never reach each other's tools.
+
+### Serving the tools over MCP
+
+`sqa-advisor --mcp-server` serves all 22 tools over MCP stdio, for any MCP
+client (Claude Code, Claude Desktop, ...).
+
 ### Programmatic use
 
 ```ruby
 require "sqa/advisor"
 
-agent = SQA::Advisor::Agent.new                         # defaults to claude-sonnet-4-6
-agent = SQA::Advisor::Agent.new(model: "gpt-4o")        # or any RubyLLM-supported model
+spec = SQA::Advisor::ModelSpec.parse("openrouter/anthropic/claude-haiku-4.5")
+team = SQA::Advisor::Team.new(model: spec)        # or Team.new for robot_lab's default model
 
-response = agent.ask("Give me a full analysis of TSLA")
-puts response.content   # Markdown report
-
-agent.reset             # start a fresh conversation
+puts team.ask("Give me a full analysis of TSLA")  # Markdown answer; a block receives the stream
+team.reset                                        # start a fresh conversation
 ```
 
 ## Development

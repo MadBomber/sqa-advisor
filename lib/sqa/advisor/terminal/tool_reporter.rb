@@ -15,6 +15,12 @@ module SQA
           @paint = painter
         end
 
+        # @return [IO] where lines go
+        attr_reader :out
+
+        # @return [Painter]
+        attr_reader :paint
+
         # "sqa--advisor--tools--stock_price" (RubyLLM 2.x) or "stock_price" -> "Stock Price"
         def label(name)
           name.to_s.split("--").last.split("_").map(&:capitalize).join(" ")

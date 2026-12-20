@@ -5,27 +5,47 @@ module SQA
     module Tools
       class StockNewsSentiment < RubyLLM::Tool
         include YahooFinance
+        include SourceChain
+        include AlpacaNews
+        include AlphaVantageSource
+        include FinvizSource
 
         description "Fetch recent news headlines for a stock and classify each headline's " \
-                    "sentiment as positive, neutral, or negative using AI analysis."
+                    "sentiment as positive, neutral, or negative using AI analysis. Headlines come from " \
+                    "Yahoo Finance, then Alpaca (Benzinga), Finviz and Alpha Vantage; the answer's source says which."
 
         param :symbol, desc: "The stock ticker symbol (e.g. AAPL, MSFT, GOOGL)"
         param :count,  desc: "Number of headlines to analyze (default: 8, max: 15)", required: false
 
-        CLASSIFIER_MODEL = "claude-haiku-4-5-20251001"
-
         def execute(symbol:, count: nil)
-          symbol     = symbol.upcase.strip
-          news_count = headline_limit(count)
+          symbol = symbol.upcase.strip
+          limit  = headline_limit(count)
+          first_answer("news sentiment", symbol, [
+                         ["Yahoo Finance", -> { sentiment(symbol, yahoo_headlines(symbol, limit)) }],
+                         [AlpacaNews::NAME, -> { sentiment(symbol, alpaca_headlines(symbol, limit)) }],
+                         [FinvizSource::NAME, -> { sentiment(symbol, finviz_headlines(symbol, limit)) }],
+                         [AlphaVantageSource::NAME, -> { sentiment(symbol, av_headlines(symbol, limit)) }]
+                       ])
+        end
 
-          articles = search_news(symbol, count: news_count)
-          return "No recent news found for #{symbol}." if articles.empty?
+        # @param headlines [Array<String>] at least one
+        # @return [Hash] the headlines, each classified, and their overall mood
+        def sentiment(symbol, headlines)
+          classified = classify_sentiment(symbol, headlines)
+          { headline_count: classified.size, overall_sentiment: sentiment_summary(classified),
+            news_with_sentiment: classified }
+        end
 
-          classified = classify_sentiment(symbol, headlines(articles, news_count))
-          JSON.generate({ symbol: symbol, headline_count: classified.size,
-                          overall_sentiment: sentiment_summary(classified), news_with_sentiment: classified })
-        rescue StandardError => e
-          "Error fetching news sentiment for #{symbol}: #{e.message}"
+        # @return [Array<String>] Yahoo's newest headlines
+        # @raise [RuntimeError] when it has none
+        def yahoo_headlines(symbol, limit)
+          SourceChain.present!(headlines(search_news(symbol, count: limit), limit))
+        end
+
+        # @return [Array<String>] Finviz's newest headlines
+        # @raise [RuntimeError] when it has none
+        def finviz_headlines(symbol, limit)
+          SourceChain.present!(finviz_quote(symbol).news.filter_map { it[:headline] }).first(limit)
         end
 
         # @param count [Object, nil] the caller's count
@@ -48,8 +68,7 @@ module SQA
         # @param headlines [Array<String>]
         # @return [Array<Hash>] {"headline" =>, "sentiment" =>}
         def classify_sentiment(symbol, headlines)
-          response = RubyLLM.chat(model: CLASSIFIER_MODEL).ask(sentiment_prompt(symbol, headlines))
-          parse_classification(response.content, headlines)
+          parse_classification(Helpers.ask(:sentiment, sentiment_prompt(symbol, headlines)), headlines)
         rescue StandardError
           all_neutral(headlines)
         end

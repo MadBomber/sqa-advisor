@@ -6,12 +6,10 @@ module SQA
   module Advisor
     module Tools
       # Fundamentals from Financial Modeling Prep, through sqa's SQA::FMP
-      # client, for tools whose primary source is Yahoo. Used only after Yahoo
-      # fails, and only when FMP_API_KEY is set; FMP's free tier is about 250
-      # calls a day and does not cover every symbol.
+      # client: one link in StockInfo's and StockDividends' SourceChain. It
+      # needs FMP_API_KEY; FMP's free tier is about 250 calls a day and does
+      # not cover every symbol.
       module FmpFallback
-        SOURCE = "Financial Modeling Prep (fallback; Yahoo Finance unavailable)"
-
         # FMP field => output key. Fields FMP does not return are left out.
         PROFILE_FIELDS = {
           "companyName" => :name, "exchange" => :exchange, "sector" => :sector, "industry" => :industry,
@@ -27,11 +25,6 @@ module SQA
           "netProfitMarginTTM" => :profit_margins, "debtToEquityRatioTTM" => :debt_to_equity,
           "currentRatioTTM" => :current_ratio, "quickRatioTTM" => :quick_ratio
         }.freeze
-
-        # @param env [#[]] injectable for tests
-        def self.available?(env = ENV)
-          !env["FMP_API_KEY"].to_s.empty?
-        end
 
         # Company profile plus TTM ratios.
         #

@@ -10,7 +10,7 @@ class TestCLI < Minitest::Test
 
   def test_defaults_to_no_color_when_not_a_tty
     refute cli.options[:color]
-    assert_equal SQA::Advisor::CLI::DEFAULT_MODEL, cli.options[:model]
+    assert_nil cli.options[:model] # robot_lab's configured model
   end
 
   def test_model_from_flag_beats_env
@@ -31,12 +31,6 @@ class TestCLI < Minitest::Test
     assert_match(/Usage: sqa-advisor/, out.string)
   end
 
-  def test_missing_api_key_exits_one
-    err = StringIO.new
-    assert_equal 1, SQA::Advisor::CLI.new([], out: StringIO.new, err: err, env: {}).run
-    assert_match(/No API key/, err.string)
-  end
-
   def test_command_for
     c = cli
     assert_equal :exit, c.command_for(" Quit ")
@@ -44,9 +38,63 @@ class TestCLI < Minitest::Test
     assert_nil c.command_for("compare HL to SLV")
   end
 
+  def test_provider_from_flag_beats_env
+    assert_equal "claude_code", cli(["--provider", "claude_code"], { "SQA_ADVISOR_PROVIDER" => "openai" }).options[:provider]
+    assert_equal "openai", cli([], { "SQA_ADVISOR_PROVIDER" => " openai " }).options[:provider]
+    assert_nil cli([], { "SQA_ADVISOR_PROVIDER" => "" }).options[:provider]
+  end
+
+  def test_fast_model_flag_and_env
+    assert_equal %w[haiku claude_code], cli(["--fast-model", "claude_code/haiku"]).options.values_at(:fast_model, :fast_provider)
+    assert_equal "gpt-4.1-mini", cli([], { "SQA_ADVISOR_FAST_MODEL" => "gpt-4.1-mini" }).options[:fast_model]
+    assert_equal "x", cli(["-m", "x"]).options[:fast_model]
+  end
+
+  def test_mcp_server_flag
+    assert_equal :mcp_server, cli(["--mcp-server"]).options[:action]
+  end
+
+  def test_model_may_name_its_provider
+    spec = cli(["-m", "claude_code/haiku"]).options
+
+    assert_equal %w[haiku claude_code], spec.values_at(:model, :provider)
+    assert_equal %w[sonnet claude_code], cli([], { "SQA_ADVISOR_MODEL" => "claude_code/sonnet" }).options.values_at(:model, :provider)
+  end
+
+  def test_model_prefix_beats_the_provider_option
+    assert_equal %w[gpt-4.1 openai], cli(["--provider", "claude_code", "-m", "openai/gpt-4.1"]).options.values_at(:model, :provider)
+    assert_equal %w[sonnet claude_code], cli(["--provider", "claude_code", "-m", "sonnet"]).options.values_at(:model, :provider)
+  end
+
+  def test_banner_names_the_provider
+    assert_includes cli(["-m", "sonnet", "--provider", "claude_code"]).banner, "Model: claude_code/sonnet"
+    assert_includes cli(["-m", "test-model"]).banner, "Model: test-model"
+    assert_includes cli.banner, "Model: robot_lab default"
+  end
+
+  def test_banner_shows_the_models_the_team_resolved
+    c = cli
+    c.instance_variable_set(:@agent, Struct.new(:models).new(%w[bedrock/anthropic.claude-sonnet-4-6 openai/gpt-4.1-mini]))
+
+    assert_includes c.banner, "Model: bedrock/anthropic.claude-sonnet-4-6  ·  fast: openai/gpt-4.1-mini"
+  end
+
+  def test_banner_names_the_team
+    assert_includes cli.banner, "planner → data_analyst, valuation_analyst, technician, forecaster → writer"
+  end
+
+  def test_skills_are_on_unless_turned_off
+    assert cli.options[:skills]
+    refute cli(["--no-skills"]).options[:skills]
+    refute cli([], { "SQA_ADVISOR_SKILLS" => "off" }).options[:skills]
+    assert cli(["--skills"], { "SQA_ADVISOR_SKILLS" => "off" }).options[:skills]
+    assert_includes cli.banner, "Skills: on (8)"
+    assert_includes cli(["--no-skills"]).banner, "Skills: off"
+  end
+
   def test_banner_shows_model_in_a_box
     lines = cli(["-m", "test-model"]).banner.lines.map(&:chomp)
-    assert_equal 5, lines.size
+    assert_equal 7, lines.size
     assert_includes lines[2], "Model: test-model"
     assert_equal 1, lines.map(&:size).uniq.size
   end

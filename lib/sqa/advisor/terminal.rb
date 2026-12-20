@@ -124,4 +124,5 @@ end
 require_relative "terminal/table"
 require_relative "terminal/markdown_stream"
 require_relative "terminal/tool_reporter"
+require_relative "terminal/team_reporter"
 require_relative "terminal/inline_image"
