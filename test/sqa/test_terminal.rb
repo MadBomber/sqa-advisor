@@ -74,6 +74,26 @@ class TestTerminal < Minitest::Test
     assert_equal expected, out.string
   end
 
+  def test_short_alignment_rows_dashes_and_checkmarks
+    md, out = stream
+    md.write("| Screen | T | VZ |\n|--------|:-:|:---:|\n| golden | ✓ | — |\n| aroon | - | ✔️ |\n").flush
+    expected = <<~TABLE
+      ┌────────┬────┬────┐
+      │ Screen │ T  │ VZ │
+      ├────────┼────┼────┤
+      │ golden │ ✅ │    │
+      │ aroon  │    │ ✅ │
+      └────────┴────┴────┘
+    TABLE
+    assert_equal expected, out.string
+  end
+
+  def test_cell_keeps_text_that_only_contains_dashes_or_checks
+    assert_equal "-5%", SQA::Advisor::Terminal::Table.cell("-5%")
+    assert_equal "✓ yes", SQA::Advisor::Terminal::Table.cell("✓ yes")
+    assert_equal "", SQA::Advisor::Terminal::Table.cell("--")
+  end
+
   def test_table_wider_than_screen_falls_back_to_rows
     md, = stream(width: 10)
     assert_equal ["| a long cell | b |"], md.render_table(["| a long cell | b |"])

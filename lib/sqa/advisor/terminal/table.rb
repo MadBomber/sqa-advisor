@@ -12,7 +12,12 @@ module SQA
         MIN_COLUMN = 8 # preferred narrowest column
         TINY_COLUMN = 3 # last resort on very narrow screens
         ROW        = /\A\s*\|.*\|\s*\z/
-        RULE_ROW   = /\A\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*\z/
+        RULE_ROW   = /\A\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*\z/
+        # A cell holding only dashes means "nothing here": drawn empty (easier to read).
+        EMPTY_CELL = /\A[-‐‑‒–—―]+\z/
+        # A cell holding only a small checkmark: drawn as the green ✅ (easier to read).
+        CHECK_CELL = /\A[✓✔☑]\uFE0F?\z/
+        CHECK      = "✅"
 
         # Cell strings per row from raw "| a | b |" lines, minus the |---| rule.
         def self.parse(lines)
@@ -20,7 +25,15 @@ module SQA
         end
 
         def self.split_row(line)
-          line.strip.delete_prefix("|").delete_suffix("|").split("|").map(&:strip)
+          line.strip.delete_prefix("|").delete_suffix("|").split("|").map { cell(it.strip) }
+        end
+
+        # @param text [String] a stripped cell
+        # @return [String] empty for a dash, ✅ for a small checkmark, otherwise the text
+        def self.cell(text)
+          return "" if text.match?(EMPTY_CELL)
+
+          text.match?(CHECK_CELL) ? CHECK : text
         end
 
         # @param rows [Array<Array<String>>] header row first; cells may carry ANSI styling

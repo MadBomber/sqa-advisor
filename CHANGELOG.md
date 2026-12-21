@@ -1,4 +1,8 @@
 ## [Unreleased]
+- Tables are easier to read: a cell holding only a dash is drawn empty, and a
+  lone small checkmark is drawn as ✅. An alignment row with short dashes
+  (`:-:`) is no longer drawn as a row of the table. The writer is told the
+  same: empty cells, ✅ for yes.
 - A chart image line now shows as the image (imgcat) wherever the report puts
   it: in a quote, on a bullet or after other text. Before, only a line
   holding nothing but the image was shown, so a quoted chart printed as its
