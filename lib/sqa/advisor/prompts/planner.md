@@ -19,6 +19,17 @@ stock ("should I hold", "is it a good investment") needs all of them. A greeting
 question about the conversation so far, or a general question no tool can answer needs
 none: return an empty list and the writer answers alone.
 
+After the specialists, a scout can suggest other stocks to consider (peers, the same
+theme through another stock or fund, the same technical setup, hedges). Set
+"alternatives" to:
+- "asked" when the user asks for other stocks, alternatives, something better or
+  similar, competitors to look at, a hedge, or how to diversify;
+- "consider" for an investment opinion on a stock that did not ask for alternatives;
+- "none" otherwise.
+When alternatives are asked for about a stock, send the specialists that judge that
+stock too, so the scout knows what an alternative has to beat.
+
 Reply with ONLY a JSON object, no Markdown fences and no text around it:
 {"specialists": ["name", ...], "symbols": ["TICKER", ...],
- "briefs": {"name": "what this specialist should find out, in one or two sentences", ...}}
+ "briefs": {"name": "what this specialist should find out, in one or two sentences", ...},
+ "alternatives": "asked" | "consider" | "none"}

@@ -1,4 +1,24 @@
 ## [Unreleased]
+- A scout robot suggests other stocks to consider, when the user asks for
+  them ("what else should I look at besides NVDA?"). It runs after the
+  specialists, reads their reports, and looks for four kinds of
+  alternative: peers, the same theme through another stock or ETF, stocks
+  in the same technical setup, and hedges. Every candidate comes from a
+  tool, and candidates that move with the user's holdings rank lower. The
+  planner's JSON gains `alternatives` (`asked`, `consider`, `none`); only
+  `asked` sends the scout for now. The writer adds "Alternatives to
+  Consider". Six new tools, all the scout's:
+  - `Peers`: Finviz's sector, industry, peer list and the ETFs holding a
+    stock, each marked with whether the market store has its prices.
+  - `ScreenCatalog`: the saved screens (sqa's `screens.yml`); with a
+    symbol, the ones it matches on its latest bar (its fingerprint).
+  - `RunScreen`: a saved screen, or the model's own SQLite condition over
+    prices and TA-Lib indicators, across the market store.
+  - `Correlation`: correlation of daily returns with every stored stock
+    (least and most correlated) or with named tickers.
+  - `Holdings`: the user's portfolios from SQA's portfolio store.
+  - `StoreTickers`: downloads tickers the store lacks, at most 5 new ones
+    per request.
 - At startup the interactive advisor brings every stock in the market store
   up to date in a background thread (`StoreRefresh`, running sqa's
   `SQA::Refresh` over its own connection to `sqa.db`), so screens across the

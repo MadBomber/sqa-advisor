@@ -102,7 +102,7 @@ module SQA
         main, fast = @agent&.models || [ModelSpec.of(options, :model).label, ModelSpec.of(options, :fast_model).label]
         box([["SQA Advisor  ·  AI Investment Analyst", :bold, :white],
              ["Model: #{main}  ·  fast: #{fast}"],
-             ["Team: planner → #{Team.specialist_names.join(', ')} → writer"],
+             ["Team: planner → #{Team.specialist_names.join(', ')} → scout → writer"],
              ["Skills: #{options[:skills] ? "on (#{Team::Skills.names.size})" : 'off'}"],
              ["Market store: #{@refresh.state}"],
              *[@mcp&.banner_line].compact.map { [it] },
@@ -174,7 +174,7 @@ module SQA
       def build_agent
         Tools::PriceDashboard.open_in_browser(options[:open])
         team = Team.new(model: ModelSpec.of(options, :model), fast: ModelSpec.of(options, :fast_model),
-                        mcp: @mcp || McpServers.new([]), skills: options[:skills],
+                        mcp: @mcp || McpServers.new([]), skills: options[:skills], store_refresh: @refresh,
                         observer: Terminal::TeamReporter.new(out: @out, painter: @paint))
         RubyLLM.logger.level = options[:debug] ? Logger::DEBUG : Logger::WARN # robot_lab's development default is debug
         team

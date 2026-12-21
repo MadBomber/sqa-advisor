@@ -25,13 +25,13 @@ Environment variables must be set before running (see `.env.example`):
 
 ## Architecture
 
-**sqa-advisor** is an investment-analysis CLI run by a [robot_lab](../../robot_lab_project/robot_lab) team with 23 domain tools, producing Markdown reports.
+**sqa-advisor** is an investment-analysis CLI run by a [robot_lab](../../robot_lab_project/robot_lab) team with 29 domain tools, producing Markdown reports.
 
 ### Core flow
 
 ```
 bin/sqa-advisor → CLI → Team#ask(input) → robot_lab network:
-    planner → data_analyst · valuation_analyst · technician · forecaster (parallel) → writer (streams)
+    planner → data_analyst · valuation_analyst · technician · forecaster (parallel) → scout (when asked) → writer (streams)
 ```
 
 The planner (fast model, no tools) replies with JSON `{"specialists", "symbols", "briefs"}` (`Team::Plan.parse`; unreadable means everyone, an empty list means the writer answers alone). Each specialist is a regular network step depending on the planner, and passes the result through untouched when the plan does not name it -- not a robot_lab optional task, because SimpleFlow skips a step whose dependencies include an unactivated optional one, and the writer depends on all four. Every robot overrides `call(result)`: in a network robot_lab would hand each robot the previous one's output, so these build their message from `result.context[:run_params][:message]` (the user's words) plus the plan, and store their reply under their name (`Team.record`). Specialists run with `tools: :inherit` (robot_lab's default `:none` sends no tools). A failing specialist stores an error string the writer reports; a failing planner sends everyone. Robots keep their chats across requests; `Team#reset` rebuilds them. **Template parameters:** prompt_manager counts a nil value as a missing required parameter, and robot_lab then builds the robot with *no* system prompt (rendering is put off to a run that passes context, which the advisor's runs never do). So never pass a template a nil or an undeclared parameter: `Team.template_context` gives `mcp_notes` (as a String) to the data analyst only. `test_every_specialist_is_built_with_its_own_prompt` guards this.
@@ -42,7 +42,8 @@ The planner (fast model, no tools) replies with JSON `{"specialists", "symbols",
 |------|------|
 | `lib/sqa/advisor/team.rb` | `Team`: builds the robots and network, `ask` (resets StrategyLab's budget and the FailureGuard per request; the block receives the writer's stream via its `on_content`) / `reset`. `Team.use_prompts!` loads `RobotLab.config` *first* (loading it points prompt_manager at robot_lab's own `template_path`) and then sets `PM.prompts_dir` to `lib/sqa/advisor/prompts` |
 | `lib/sqa/advisor/team/roster.rb` | `ROSTER` of `Member`s (name, template, tools, planner summary, `user_mcp`) and `Team::TOOLS`, the tool registry. data_analyst: price, profile, statements, dividends, ratings, news, market sentiment (MarketSentiment), WallStreetZen, Wikipedia, web, FX, calculator, dates, plus the user's MCP tools; valuation_analyst: FairValue; technician: StockTechnicalAnalysis, Indicator, RiskMetrics, PriceChart, PriceDashboard; forecaster: CrystalBall, StrategyLab |
-| `lib/sqa/advisor/team/plan.rb`, `team/robots.rb` | `Plan` (Data) and the `Planner` / `Specialist` / `Writer` robot subclasses |
+| `lib/sqa/advisor/team/plan.rb`, `team/robots.rb` | `Plan` (Data; `alternatives` is `asked`/`consider`/`none`, `scout?` only for `asked` so far) and the `Planner` / `Specialist` / `Scout` / `Writer` robot subclasses |
+| `lib/sqa/advisor/team/roster.rb` `SCOUT`, `prompts/scout.md` | The scout: a second stage after the specialists (`task :scout, depends_on: specialists`; the writer depends on `:scout`; SimpleFlow merges the parallel group's context, so the scout and writer see every report). It runs only when `plan.scout?`, waits up to `Scout::REFRESH_WAIT` (60 s) for a running `StoreRefresh`, and gets `Team.scout_brief` (symbols, request, reports so far). Tools: `Peers` (Finviz peers/ETFs, `in_store` marks), `ScreenCatalog` (saved screens; with a symbol its fingerprint, skipping condition-less ranking screens), `RunScreen` (named or own SQLite condition, `stale: :keep`, at most 25 rows), `Correlation` (sqa's `SQA::Correlation`), `Holdings` (portfolio store), `StoreTickers` (at most 5 new tickers per request, reset in `Team#ask`). `REPORTERS` = `ROSTER` + `SCOUT`, the writer's report order. Only 5 of the 314 stocks in the user's store had a sector in `overview` (2026-12-20), so peers come from Finviz, not the store |
 | `lib/sqa/advisor/team/reported_tool.rb` | Extended onto each member's tools after `GuardedTool`: reports each call to the observer with the robot's name |
 | `lib/sqa/advisor/prompts/*.md` | robot_lab templates (YAML front matter + ERB): planner, data_analyst, valuation_analyst, technician, forecaster, writer, predictor, sentiment. Each specialist's prompt carries the rules for its own tools; the writer's the report format and reporting rules |
 | `lib/sqa/advisor/skills/<name>/SKILL.md`, `team/skills.rb` | Eight analyst skills in AgentSkills format (`name`/`description` front matter, plus `shell: false`/`erb: false` so prompt_manager leaves their `$` and `%` alone), adapted for robots from the user's training manuals (`skills/0N_*.md`, kept as-is; the manuals are not loaded). Each robot gets a fixed list as robot_lab **template skills** (`skills:` on the robot, ids like `:"../skills/<name>/SKILL"` relative to `PROMPTS_DIR`); robot_lab puts their bodies ahead of the robot's own prompt. Lists: `Member#skills` in the roster, `Skills::WRITER` for the writer; the planner has none. Not robot_lab's AgentSkills catalog: that matches by embedding and reads only `~/.prompts/skills`. `--no-skills` / `SQA_ADVISOR_SKILLS=off` for A/B runs |
@@ -53,7 +54,7 @@ The planner (fast model, no tools) replies with JSON `{"specialists", "symbols",
 | `lib/sqa/advisor/mcp_servers.rb` | `McpServers`: the user's MCP servers from `~/.config/sqa-advisor/mcp.yml` (`--mcp-config`, `--no-mcp`), connected with RubyLLM's built-in client; their tools go to the data analyst only, with the servers' notes in its prompt |
 | `lib/sqa/advisor/mcp_server.rb` | `McpServer`: `Team::TOOLS` behind one `FailureGuard` over MCP stdio (`sqa-advisor --mcp-server`), hand-rolled JSON-RPC. `McpServer.stdio` reopens fd 1 onto stderr so debug output cannot corrupt the protocol. Sets `Helpers.model` from the fast-model options |
 | `lib/sqa/advisor/price_stats.rb`, `risk_stats.rb` | Pure functions over stored daily rows |
-| `lib/sqa/advisor/tools/*.rb` | 23 `RubyLLM::Tool` subclasses (plus mixins); each returns a JSON string |
+| `lib/sqa/advisor/tools/*.rb` | 29 `RubyLLM::Tool` subclasses (plus mixins); each returns a JSON string |
 
 ### Tool pattern
 

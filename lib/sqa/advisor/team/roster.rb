@@ -51,8 +51,22 @@ module SQA
         )
       ].freeze
 
-      # Every tool any specialist uses.
-      TOOLS = ROSTER.flat_map(&:tools).uniq.freeze
+      # The scout: not one of the specialists the planner picks, but a second
+      # stage after them that suggests other stocks to consider, when the
+      # plan's alternatives say so. It reads the specialists' reports.
+      SCOUT = Member.new(
+        name: "scout", template: :scout, user_mcp: false,
+        skills: %w[judgment-and-bias quantitative-evidence risk-management],
+        summary: "alternative stocks to consider: peers, the same theme, the same technical setup, hedges",
+        tools: [Tools::Peers, Tools::ScreenCatalog, Tools::RunScreen, Tools::Correlation, Tools::Holdings,
+                Tools::StoreTickers]
+      )
+
+      # Every robot that writes a report, in the order the writer reads them.
+      REPORTERS = [*ROSTER, SCOUT].freeze
+
+      # Every tool any robot uses.
+      TOOLS = REPORTERS.flat_map(&:tools).uniq.freeze
 
       # @return [Array<String>] the specialists' names
       def self.specialist_names = ROSTER.map(&:name)

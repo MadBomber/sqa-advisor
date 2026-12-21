@@ -72,7 +72,8 @@ class TestTeam < Minitest::Test
   def test_roster_tools_cover_the_registry_once
     assert_equal Team::TOOLS.uniq, Team::TOOLS
     assert_includes Team::TOOLS, SQA::Advisor::Tools::FairValue
-    assert_equal 23, Team::TOOLS.size
+    assert_equal 29, Team::TOOLS.size
+    assert_includes Team::TOOLS, SQA::Advisor::Tools::RunScreen
   end
 
   def test_roster_text_lists_every_specialist
@@ -82,7 +83,7 @@ class TestTeam < Minitest::Test
   end
 
   def test_every_template_exists
-    %w[planner writer predictor sentiment].concat(Team::ROSTER.map { it.template.to_s }).each do |name|
+    %w[planner writer predictor sentiment].concat(Team::REPORTERS.map { it.template.to_s }).each do |name|
       assert File.exist?(File.join(Team::PROMPTS_DIR, "#{name}.md")), name
     end
   end
@@ -155,12 +156,82 @@ class TestTeam < Minitest::Test
     assert_match(/hold HL\?.*### technician\nRSI 41/m, Team.answer(out))
   end
 
+  # --- the scout -------------------------------------------------------------------
+
+  def test_plan_reads_the_alternatives_and_defaults_to_none
+    asked = Plan.parse('{"specialists": ["technician"], "symbols": ["NVDA"], "alternatives": " Asked "}')
+
+    assert_equal "asked", asked.alternatives
+    assert asked.scout?
+    assert_equal "technician + scout", asked.to_s
+    consider = Plan.parse('{"specialists": [], "alternatives": "consider"}')
+    assert_equal "consider", consider.alternatives
+    refute consider.scout?
+    assert_equal "none", Plan.parse('{"specialists": [], "alternatives": "maybe"}').alternatives
+    assert_equal "none", Plan.everyone.alternatives
+    assert_equal "none", Plan.new(specialists: [], symbols: [], briefs: {}).alternatives
+  end
+
+  def asked_plan = Plan.new(specialists: %w[technician], symbols: %w[NVDA], briefs: {}, alternatives: "asked")
+
+  def test_the_scout_does_nothing_unless_asked
+    scout = team.scout
+    scout.define_singleton_method(:run) { |*, **| flunk "ran without being asked" }
+    before = flow("x", plan: Plan.new(specialists: [], symbols: [], briefs: {}, alternatives: "consider"))
+
+    assert_same before, scout.call(before)
+  end
+
+  def test_an_asked_scout_reads_the_reports_and_reports
+    scout = team.scout
+    scout.define_singleton_method(:run) { |msg, tools:| Reply.new("#{tools}|#{msg}") }
+    out  = scout.call(flow("what else besides NVDA?", plan: asked_plan, technician: Reply.new("RSI 71")))
+    text = out.context[:scout].last_text_content
+
+    assert_match(/\Ainherit\|Symbols asked about: NVDA/, text)
+    assert_match(/what else besides NVDA\?.*### technician\nRSI 71/m, text)
+  end
+
+  def test_the_scout_waits_for_a_running_refresh_and_says_so
+    refresh = Struct.new(:waits) do
+      def running? = true
+      def wait(seconds) = waits << seconds
+    end.new([])
+    observer = Struct.new(:notes) { def notice(text) = notes << text }.new([])
+    scout    = team(store_refresh: refresh).scout
+    scout.observer = observer
+    scout.define_singleton_method(:run) { |*, **| Reply.new("ok") }
+    scout.call(flow("x", plan: asked_plan))
+
+    assert_equal [Team::Scout::REFRESH_WAIT], refresh.waits
+    assert_equal ["scout is waiting for the market store refresh"], observer.notes
+  end
+
+  def test_a_failing_scout_reports_its_failure
+    scout = team.scout
+    scout.define_singleton_method(:run) { |*, **| raise "no model" }
+
+    assert_equal "scout failed: RuntimeError: no model", scout.call(flow("x", plan: asked_plan)).context[:scout]
+  end
+
+  def test_the_writer_reads_the_scouts_report_last
+    context = { scout: Reply.new("try AMD"), technician: Reply.new("RSI 71") }
+
+    assert_equal [["technician", "RSI 71"], ["scout", "try AMD"]], Team.reports(context)
+  end
+
+  def test_the_scout_has_its_own_tools
+    names = team.scout.local_tools.map { it.name.split("--").last }
+
+    assert_equal %w[peers screen_catalog run_screen correlation holdings store_tickers], names
+  end
+
   # --- the team --------------------------------------------------------------------
 
   def test_team_builds_one_robot_per_role_with_its_own_tools
     t = team
 
-    assert_equal ["planner", *Team.specialist_names, "writer"], t.robot_names
+    assert_equal ["planner", *Team.specialist_names, "scout", "writer"], t.robot_names
     assert_empty t.planner.local_tools
     assert_empty t.writer.local_tools
     valuation = t.specialists.find { it.name == "valuation_analyst" }

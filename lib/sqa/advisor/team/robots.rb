@@ -49,6 +49,39 @@ module SQA
         end
       end
 
+      # Looks for alternative stocks after the specialists have reported,
+      # when the plan asks for them; otherwise passes the result through.
+      # It waits (a while) for the startup refresh of the market store, so
+      # its screens see the latest bars.
+      class Scout < RobotLab::Robot
+        # The most seconds to wait for the startup refresh.
+        REFRESH_WAIT = 60
+
+        attr_accessor :observer, :store_refresh
+
+        # @param result [SimpleFlow::Result]
+        # @return [SimpleFlow::Result] with the scout's report under its name
+        def call(result)
+          plan = result.context[:plan] || Plan.everyone
+          return result unless plan.scout?
+
+          await_refresh
+          Team.record(result, name, run(Team.scout_brief(plan, result), tools: :inherit))
+        rescue StandardError => e
+          result.with_context(name.to_sym, "#{name} failed: #{e.class}: #{e.message}")
+        end
+
+        # Waits for a startup refresh still going, saying so on the plan line.
+        #
+        # @return [void]
+        def await_refresh
+          return unless store_refresh&.running?
+
+          observer&.notice("scout is waiting for the market store refresh")
+          store_refresh.wait(REFRESH_WAIT)
+        end
+      end
+
       # Writes the answer from the specialists' reports; streams it through
       # its on_content callback.
       class Writer < RobotLab::Robot

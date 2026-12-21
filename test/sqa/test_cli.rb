@@ -80,7 +80,7 @@ class TestCLI < Minitest::Test
   end
 
   def test_banner_names_the_team
-    assert_includes cli.banner, "planner → data_analyst, valuation_analyst, technician, forecaster → writer"
+    assert_includes cli.banner, "planner → data_analyst, valuation_analyst, technician, forecaster → scout → writer"
   end
 
   def test_skills_are_on_unless_turned_off

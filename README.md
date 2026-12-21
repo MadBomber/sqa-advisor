@@ -5,8 +5,8 @@ An AI-powered investment advisor: a team of [robot_lab](https://github.com/MadBo
 ## Features
 
 - **Conversational REPL** — interactive `sqa-advisor` CLI with readline history
-- **A robot team** — a planner picks the specialists a request needs (data analyst, valuation analyst, technician, forecaster), they work in parallel with their own tools, and a writer composes the answer
-- **23 tools**, each owned by one specialist:
+- **A robot team** — a planner picks the specialists a request needs (data analyst, valuation analyst, technician, forecaster), they work in parallel with their own tools, a scout suggests other stocks to consider when asked, and a writer composes the answer
+- **29 tools**, each owned by one robot:
   - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment, short interest / ownership / insider trades (`MarketSentiment`, from Finviz)
   - WallStreetZen's view (`WallStreetZen`): Zen Rating and fair value, analyst consensus with the newest ratings and each analyst's track record (rank, win rate, average return), consensus EPS and revenue forecasts, top shareholders
   - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, strategy signals, and 52-week range / trailing returns
@@ -20,6 +20,7 @@ An AI-powered investment advisor: a team of [robot_lab](https://github.com/MadBo
   - Prices from SQA's market store (the latest stored close and its date), with Yahoo's live quote added when it answers
   - Company info, financial statements, dividends, analyst ratings and news from Yahoo Finance, falling back on their own to Finviz's quote page (no key), SEC EDGAR filings (`SEC_USER_AGENT`), Alpaca news (`APCA_API_KEY_ID` + `APCA_API_SECRET_KEY`), Alpha Vantage (`AV_API_KEY`) and Financial Modeling Prep (`FMP_API_KEY`); each answer names the source that answered
   - Utilities: currency conversion, calculator, date parsing, Wikipedia, web search
+  - The scout's: Finviz peers and the ETFs holding a stock (`Peers`), the saved stock screens and which ones a stock matches today (`ScreenCatalog`), screens run across the market store (`RunScreen`), correlation of daily returns with every stored stock (`Correlation`), your portfolios (`Holdings`), and downloads of up to 5 new tickers per request (`StoreTickers`)
 - **Structured reports** — Company Overview → Fair Value → Technical Analysis → Projection → Investment Recommendation
 - **Any provider** — robot_lab routes each robot to its model's provider (Anthropic, OpenAI, OpenRouter, Ollama, ...)
 
@@ -81,7 +82,7 @@ bundle exec sqa-advisor
 ╭────────────────────────────────────────────────────────────────────────────────╮
 │ SQA Advisor  ·  AI Investment Analyst                                          │
 │ Model: anthropic/claude-sonnet-4-6  ·  fast: anthropic/claude-haiku-4-5        │
-│ Team: planner → data_analyst, valuation_analyst, technician, forecaster → writer │
+│ Team: planner → data_analyst, valuation_analyst, technician, forecaster → scout → writer │
 │ Commands: reset · exit   (Ctrl+C stops an answer, Ctrl+D quits)                │
 ╰────────────────────────────────────────────────────────────────────────────────╯
 
@@ -176,13 +177,21 @@ the provider, read its key and make the calls.
 Every request runs one robot_lab network:
 
 ```
-planner  →  data_analyst · valuation_analyst · technician · forecaster  →  writer
-            (in parallel; only those the planner names do any work)
+planner  →  data_analyst · valuation_analyst · technician · forecaster  →  scout  →  writer
+            (in parallel; only those the planner names do any work)       (when asked)
 ```
 
 The planner (no tools) names the specialists the request needs, with a brief
 for each; a greeting needs none. Each specialist has only its own tools and
-writes a report; the `⚙` lines name the robot that called each tool. The
+writes a report; the `⚙` lines name the robot that called each tool. When
+you ask for other stocks to consider ("what else should I look at besides
+NVDA?", "anything like AMD but cheaper?", "how would I hedge this?"), the
+scout reads those reports and looks for alternatives of four kinds: peers,
+the same theme through another stock or ETF, stocks in the same technical
+setup (the saved screens the stock matches today, run across the store), and
+hedges (the stocks whose returns moved least with it). It checks every idea
+with a tool, ranks down candidates that move with what you already hold, and
+may add up to 5 new tickers to the store per request. The
 writer (no tools) answers from the reports and streams the answer. Every
 robot keeps its chat across requests, so follow-ups have their context;
 `reset` starts over. The prompts are robot_lab templates in
@@ -198,7 +207,7 @@ parallel specialists never reach each other's tools.
 
 ### Serving the tools over MCP
 
-`sqa-advisor --mcp-server` serves all 23 tools over MCP stdio, for any MCP
+`sqa-advisor --mcp-server` serves all 29 tools over MCP stdio, for any MCP
 client (Claude Code, Claude Desktop, ...).
 
 ### Programmatic use

@@ -22,7 +22,11 @@ When asked for investment advice, structure the answer as:
 8. Projection (the crystal ball's projection beside its backtest)
 9. Risk Factors & Opportunities
 10. Investment Recommendation (Buy / Hold / Sell) with clear rationale
-Leave out sections no report covers. For a narrower question, answer just that.
+11. Alternatives to Consider (from the scout's report: each candidate with its kind,
+    figures, why and caution, and how it sits against the user's holdings)
+Leave out sections no report covers. For a narrower question, answer just that; when
+the scout reported, always include its alternatives. They are ideas to research, not
+recommendations.
 
 Use Markdown with tables for numbers, monetary values with their currency and scale
 (K/M/B/T). When the user tells you their position (shares and cost), work out its value

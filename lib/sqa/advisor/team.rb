@@ -6,14 +6,16 @@ module SQA
   module Advisor
     # The advisor as a robot_lab team. Each request runs one network:
     #
-    #   planner  ->  data_analyst, valuation_analyst, technician, forecaster  ->  writer
-    #                (in parallel; only those the plan names do any work)
+    #   planner  ->  data_analyst, valuation_analyst, technician, forecaster  ->  scout  ->  writer
+    #                (in parallel; only those the plan names do any work)       (when asked)
     #
     # The planner (no tools) reads the request and names the specialists it
     # needs with a brief for each. Each specialist has only its own tools
-    # (ROSTER) and writes a report. The writer (no tools) answers from the
-    # reports and streams the answer. Every robot keeps its chat across
-    # requests, so follow-up questions have their context.
+    # (ROSTER) and writes a report. When the plan's alternatives are "asked",
+    # the scout (SCOUT) reads those reports and suggests other stocks to
+    # consider. The writer (no tools) answers from the reports and streams
+    # the answer. Every robot keeps its chat across requests, so follow-up
+    # questions have their context.
     #
     # Prompts are robot_lab templates in lib/sqa/advisor/prompts/. Models
     # and providers belong to robot_lab: each robot is built with the model
@@ -30,14 +32,24 @@ module SQA
         PM.configure { it.prompts_dir = PROMPTS_DIR }
       end
 
+      # Points robot_lab at the advisor's prompts and sets the model the
+      # tools' helper robots use.
+      #
+      # @param fast [ModelSpec]
+      # @return [void]
+      def self.prepare!(fast)
+        use_prompts!
+        Helpers.model = fast
+      end
+
       # @param result [SimpleFlow::Result]
       # @return [String] the user's request, as the network run was given it
       def self.request(result) = result.context.dig(:run_params, :message).to_s
 
       # @param context [Hash] a network result's context
-      # @return [Array<Array(String, String)>] each specialist that reported, with its report text
+      # @return [Array<Array(String, String)>] each robot that reported, with its report text
       def self.reports(context)
-        ROSTER.filter_map do |member|
+        REPORTERS.filter_map do |member|
           report = context[member.name.to_sym]
           next unless report
 
@@ -57,6 +69,16 @@ module SQA
                  "Specialist reports:\n\n#{reports.map { |name, text| "### #{name}\n#{text}" }.join("\n\n")}"
                end
         "The user's request:\n#{request}\n\n#{body}"
+      end
+
+      # The scout's message: the request, the symbols and every report so far.
+      #
+      # @param plan [Plan]
+      # @param result [SimpleFlow::Result] in the scout's step
+      # @return [String]
+      def self.scout_brief(plan, result)
+        symbols = plan.symbols.empty? ? "" : "Symbols asked about: #{plan.symbols.join(', ')}\n\n"
+        "#{symbols}#{writer_brief(request(result), reports(result.context))}"
       end
 
       # @param result [SimpleFlow::Result] in the writer's step
@@ -80,14 +102,16 @@ module SQA
 
       # @param planner [Planner]
       # @param specialists [Array<Specialist>]
+      # @param scout [Scout]
       # @param writer [Writer]
       # @return [RobotLab::Network]
-      def self.network(planner, specialists, writer)
+      def self.network(planner, specialists, scout, writer)
         names = specialists.map { it.name.to_sym }
         RobotLab.create_network(name: NETWORK) do
           task :planner, planner, depends_on: :none
           specialists.each { |robot| task robot.name.to_sym, robot, depends_on: [:planner] }
-          task :writer, writer, depends_on: names
+          task :scout, scout, depends_on: names
+          task :writer, writer, depends_on: [:scout]
         end
       end
 
@@ -96,31 +120,33 @@ module SQA
       # @param mcp [McpServers] the user's MCP servers; their tools go to the data analyst
       # @param observer [#planned, #tool_call, nil] hears about plans and tool calls
       # @param skills [Boolean] give the robots their skills (Team::Skills); false to compare without
+      # @param store_refresh [StoreRefresh, StoreRefresh::Off, nil] the startup refresh the scout waits for
       def initialize(model: ModelSpec.new(model: nil, provider: nil), fast: model, mcp: McpServers.new([]),
-                     observer: nil, skills: Skills.enabled?)
-        Team.use_prompts!
-        Helpers.model  = fast
+                     observer: nil, skills: Skills.enabled?, store_refresh: nil)
+        Team.prepare!(fast)
         @models        = { main: model, fast: fast }
         @mcp           = mcp
         @observer      = observer
         @skills        = skills
+        @store_refresh = store_refresh
         @sink          = nil
-        @planner, @specialists, @writer, @network = build
+        @planner, @specialists, @scout, @writer, @network = build
       end
 
-      attr_reader :skills, :mcp, :planner, :specialists, :writer, :network
+      attr_reader :skills, :mcp, :planner, :specialists, :scout, :writer, :network
 
       # @return [FailureGuard] the one guard every robot's tools share
       def failure_guard = @failure_guard ||= FailureGuard.new
 
       # Runs the network on one request. Each request starts with a fresh
-      # strategy-evaluation budget and failure count.
+      # strategy-evaluation budget, new-ticker allowance and failure count.
       #
       # @param input [String]
       # @yield [RubyLLM::Chunk] the writer's answer as it streams
       # @return [String] the answer
       def ask(input, &block)
         Tools::StrategyLab.budget.reset
+        Tools::StoreTickers.reset
         failure_guard.reset
         @sink = block
         Team.answer(@network.run(message: input))
@@ -129,7 +155,7 @@ module SQA
       end
 
       # Starts a new conversation: fresh robots, empty chats.
-      def reset = (@planner, @specialists, @writer, @network = build)
+      def reset = (@planner, @specialists, @scout, @writer, @network = build)
 
       # @return [Array(String, String)] the writer's and the planner's model as
       #   RubyLLM resolved them, e.g. "bedrock/anthropic.claude-sonnet-4-6"
@@ -150,23 +176,24 @@ module SQA
       def self.model_name(model) = "#{model.provider}/#{model.id}"
 
       # @return [Array<String>] every robot's name, in running order
-      def robot_names = [@planner, *@specialists, @writer].map(&:name)
+      def robot_names = [@planner, *@specialists, @scout, @writer].map(&:name)
 
       private
 
-      # @return [Array(Planner, Array<Specialist>, Writer, RobotLab::Network)]
+      # @return [Array(Planner, Array<Specialist>, Scout, Writer, RobotLab::Network)]
       def build
         planner     = robot(Planner, "planner", :fast, context: { roster: Team.roster_text })
         specialists = ROSTER.map { specialist(it) }
+        scout       = specialist(SCOUT, Scout).tap { it.store_refresh = @store_refresh }
         writer      = robot(Writer, "writer", :main, skills: skill_ids(Skills::WRITER),
                                                       on_content: ->(chunk) { @sink&.call(chunk) })
-        [planner, specialists, writer, Team.network(planner, specialists, writer)]
+        [planner, specialists, scout, writer, Team.network(planner, specialists, scout, writer)]
       end
 
-      def specialist(member)
-        robot(Specialist, member.name, :main, template: member.template, local_tools: tools_for(member),
-                                              skills: skill_ids(member.skills),
-                                              context: Team.template_context(member, @mcp))
+      def specialist(member, klass = Specialist)
+        robot(klass, member.name, :main, template: member.template, local_tools: tools_for(member),
+                                         skills: skill_ids(member.skills),
+                                         context: Team.template_context(member, @mcp))
       end
 
       # @param role [Symbol] :main or :fast, the model the robot runs on
