@@ -17,9 +17,10 @@ module SQA
 
         description "Draw a price chart for one stock from SQA's stored daily bars: candlesticks " \
                     "(or a close-price line) with moving averages over a volume panel, saved as a " \
-                    "PNG, optionally with technical indicators: Bollinger Bands, EMA, KAMA and " \
-                    "Parabolic SAR over the price; RSI, MACD, Stochastic, ADX, ATR, OBV, CCI, " \
-                    "Williams %R, MFI and Aroon as panels below it. To show it, put the returned " \
+                    "PNG, optionally with technical indicators: Bollinger Bands, Donchian channels, " \
+                    "EMA, KAMA, linear regression and Parabolic SAR over the price; RSI, MACD, " \
+                    "Stochastic, ADX, ATR, OBV, CCI, Williams %R, MFI, Aroon and the regression " \
+                    "slope as panels below it. To show it, put the returned " \
                     "`markdown` value in your report on a line by " \
                     "itself where the chart belongs; the user's terminal displays it there. You " \
                     "cannot see the image: the result's summary gives its key numbers. Use it when " \

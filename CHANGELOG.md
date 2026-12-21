@@ -1,4 +1,7 @@
 ## [Unreleased]
+- `PriceChart` can also draw Donchian channels, linear regression and its
+  slope (`donchian`, `linearreg`, `linearreg_slope`), the indicators behind
+  the `twenty_day_breakout` and `rising_regression` screens.
 - `PriceChart` draws indicators: its `indicators` parameter (e.g.
   `bbands,rsi,macd`) adds Bollinger Bands, EMA, KAMA or Parabolic SAR over the
   price and RSI, MACD, Stochastic, ADX, ATR, OBV, CCI, Williams %R, MFI or
