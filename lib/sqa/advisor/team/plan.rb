@@ -11,8 +11,8 @@ module SQA
       #
       # alternatives is one of:
       # - "asked"    -- the user asked for other stocks to consider; the scout runs
-      # - "consider" -- an investment opinion, where alternatives may be worth
-      #                 a look (the scout does not run on it yet)
+      # - "consider" -- an investment opinion, where alternatives are worth a
+      #                 look only if the stock shows warning signs (Team::Gate)
       # - "none"     -- no alternatives wanted
       Plan = Data.define(:specialists, :symbols, :briefs, :alternatives) do
         # @param alternatives [String] one of {Plan::ALTERNATIVES}; "none" by default
@@ -49,8 +49,11 @@ module SQA
         # @return [Boolean] true when the plan sends it
         def include?(name) = specialists.include?(name.to_s)
 
-        # @return [Boolean] true when the scout looks for alternatives
+        # @return [Boolean] true when the user asked for alternatives
         def scout? = alternatives == "asked"
+
+        # @return [Boolean] true when the scout looks for alternatives only on warning signs
+        def consider? = alternatives == "consider"
 
         # The message one specialist gets.
         #
@@ -67,7 +70,9 @@ module SQA
         # @return [String] e.g. "data_analyst, technician + scout" or "no specialists"
         def to_s
           names = specialists.empty? ? "no specialists" : specialists.join(", ")
-          scout? ? "#{names} + scout" : names
+          return "#{names} + scout" if scout?
+
+          consider? ? "#{names} + scout on warning signs" : names
         end
       end
 

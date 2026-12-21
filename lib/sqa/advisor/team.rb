@@ -13,7 +13,8 @@ module SQA
     # needs with a brief for each. Each specialist has only its own tools
     # (ROSTER) and writes a report. When the plan's alternatives are "asked",
     # the scout (SCOUT) reads those reports and suggests other stocks to
-    # consider. The writer (no tools) answers from the reports and streams
+    # consider; on an investment opinion ("consider") it does so only when
+    # the gate (Gate) finds warning signs on a stock asked about. The writer (no tools) answers from the reports and streams
     # the answer. Every robot keeps its chat across requests, so follow-up
     # questions have their context.
     #
@@ -71,14 +72,25 @@ module SQA
         "The user's request:\n#{request}\n\n#{body}"
       end
 
-      # The scout's message: the request, the symbols and every report so far.
+      # The scout's message: the request, the symbols, the warning signs
+      # that sent it (when the user did not ask) and every report so far.
       #
       # @param plan [Plan]
       # @param result [SimpleFlow::Result] in the scout's step
+      # @param warnings [Array<String>] the gate's reasons; empty when the user asked
       # @return [String]
-      def self.scout_brief(plan, result)
+      def self.scout_brief(plan, result, warnings = [])
         symbols = plan.symbols.empty? ? "" : "Symbols asked about: #{plan.symbols.join(', ')}\n\n"
-        "#{symbols}#{writer_brief(request(result), reports(result.context))}"
+        "#{symbols}#{warning_text(warnings)}#{writer_brief(request(result), reports(result.context))}"
+      end
+
+      # @param warnings [Array<String>]
+      # @return [String] the warning signs the scout's message opens with; empty for none
+      def self.warning_text(warnings)
+        return "" if warnings.empty?
+
+        "The user did not ask for alternatives; these warning signs sent you:\n" \
+          "#{warnings.map { "- #{it}" }.join("\n")}\n\n"
       end
 
       # @param result [SimpleFlow::Result] in the writer's step
@@ -184,10 +196,18 @@ module SQA
       def build
         planner     = robot(Planner, "planner", :fast, context: { roster: Team.roster_text })
         specialists = ROSTER.map { specialist(it) }
-        scout       = specialist(SCOUT, Scout).tap { it.store_refresh = @store_refresh }
+        scout       = scout_robot
         writer      = robot(Writer, "writer", :main, skills: skill_ids(Skills::WRITER),
                                                       on_content: ->(chunk) { @sink&.call(chunk) })
         [planner, specialists, scout, writer, Team.network(planner, specialists, scout, writer)]
+      end
+
+      # @return [Scout] with the startup refresh to wait for and its gate
+      def scout_robot
+        specialist(SCOUT, Scout).tap do |robot|
+          robot.store_refresh = @store_refresh
+          robot.gate          = Gate.new
+        end
       end
 
       def specialist(member, klass = Specialist)

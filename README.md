@@ -191,7 +191,13 @@ the same theme through another stock or ETF, stocks in the same technical
 setup (the saved screens the stock matches today, run across the store), and
 hedges (the stocks whose returns moved least with it). It checks every idea
 with a tool, ranks down candidates that move with what you already hold, and
-may add up to 5 new tickers to the store per request. The
+may add up to 5 new tickers to the store per request. On an investment
+opinion you did not ask alternatives for ("should I buy AMD?"), the scout
+steps in only when a plain-code check finds warning signs on the stock: a
+bearish saved screen matching today (death cross, strong downtrend,
+overbought, ...), a Zen Rating of sell or strong sell, or a price 25% or
+more above WallStreetZen fair value. The plan line says which signs it
+found, and the scout then keeps to at most 3 candidates that avoid them. The
 writer (no tools) answers from the reports and streams the answer. Every
 robot keeps its chat across requests, so follow-ups have their context;
 `reset` starts over. The prompts are robot_lab templates in

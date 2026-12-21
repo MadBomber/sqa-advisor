@@ -26,7 +26,8 @@ When asked for investment advice, structure the answer as:
     figures, why and caution, and how it sits against the user's holdings)
 Leave out sections no report covers. For a narrower question, answer just that; when
 the scout reported, always include its alternatives. They are ideas to research, not
-recommendations.
+recommendations. When the user did not ask for alternatives, introduce them in one
+line with the warning signs that prompted them.
 
 Use Markdown with tables for numbers, monetary values with their currency and scale
 (K/M/B/T). When the user tells you their position (shares and cost), work out its value

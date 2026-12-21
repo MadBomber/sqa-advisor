@@ -5,8 +5,11 @@
   alternative: peers, the same theme through another stock or ETF, stocks
   in the same technical setup, and hedges. Every candidate comes from a
   tool, and candidates that move with the user's holdings rank lower. The
-  planner's JSON gains `alternatives` (`asked`, `consider`, `none`); only
-  `asked` sends the scout for now. The writer adds "Alternatives to
+  planner's JSON gains `alternatives` (`asked`, `consider`, `none`); on
+  `consider` (an investment opinion) the scout runs only when `Team::Gate`
+  finds warning signs on a stock asked about: a bearish saved screen
+  matching today, a Zen Rating of sell or strong sell, or a price at least
+  25% above WallStreetZen fair value. The plan line names them. The writer adds "Alternatives to
   Consider". Six new tools, all the scout's:
   - `Peers`: Finviz's sector, industry, peer list and the ETFs holding a
     stock, each marked with whether the market store has its prices.

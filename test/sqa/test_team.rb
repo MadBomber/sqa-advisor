@@ -226,6 +226,49 @@ class TestTeam < Minitest::Test
     assert_equal %w[peers screen_catalog run_screen correlation holdings store_tickers], names
   end
 
+  def consider_plan = Plan.new(specialists: %w[technician], symbols: %w[NVDA], briefs: {}, alternatives: "consider")
+
+  # A gate answering with the given reasons; a scout reporting its message.
+  def gated_scout(reasons)
+    observer = Struct.new(:notes) { def notice(text) = notes << text }.new([])
+    scout    = team.scout
+    scout.gate     = Struct.new(:found) { def reasons(_symbols) = found }.new(reasons)
+    scout.observer = observer
+    scout.define_singleton_method(:run) { |msg, **| Reply.new(msg) }
+    [scout, observer]
+  end
+
+  def test_on_consider_the_scout_steps_in_on_warning_signs
+    scout, observer = gated_scout(["NVDA has a Zen Rating of sell"])
+    text = scout.call(flow("should I buy NVDA?", plan: consider_plan)).context[:scout].last_text_content
+
+    assert_match(/did not ask for alternatives; these warning signs sent you:\n- NVDA has a Zen Rating of sell/, text)
+    assert_equal ["scout steps in: NVDA has a Zen Rating of sell"], observer.notes
+  end
+
+  def test_on_consider_without_warning_signs_the_scout_stays_out
+    scout, observer = gated_scout([])
+    before = flow("should I buy NVDA?", plan: consider_plan)
+
+    assert_same before, scout.call(before)
+    assert_equal ["no warning signs; no alternatives"], observer.notes
+  end
+
+  def test_when_asked_the_gate_is_not_consulted
+    scout, = gated_scout(["never read"])
+    scout.gate.define_singleton_method(:reasons) { |*| flunk "consulted the gate" }
+
+    refute_match(/warning signs/, scout.call(flow("x", plan: asked_plan)).context[:scout].last_text_content)
+  end
+
+  def test_the_team_gives_the_scout_a_gate
+    assert_instance_of Team::Gate, team.scout.gate
+  end
+
+  def test_a_consider_plan_says_so
+    assert_equal "technician + scout on warning signs", consider_plan.to_s
+  end
+
   # --- the team --------------------------------------------------------------------
 
   def test_team_builds_one_robot_per_role_with_its_own_tools

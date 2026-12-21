@@ -49,26 +49,42 @@ module SQA
         end
       end
 
-      # Looks for alternative stocks after the specialists have reported,
-      # when the plan asks for them; otherwise passes the result through.
-      # It waits (a while) for the startup refresh of the market store, so
-      # its screens see the latest bars.
+      # Looks for alternative stocks after the specialists have reported:
+      # always when the user asked for them, and on an investment opinion
+      # when the gate (Team::Gate) finds warning signs on a stock asked
+      # about. Otherwise it passes the result through. It waits (a while)
+      # for the startup refresh of the market store, so its screens see the
+      # latest bars.
       class Scout < RobotLab::Robot
         # The most seconds to wait for the startup refresh.
         REFRESH_WAIT = 60
 
-        attr_accessor :observer, :store_refresh
+        attr_accessor :observer, :store_refresh, :gate
 
         # @param result [SimpleFlow::Result]
         # @return [SimpleFlow::Result] with the scout's report under its name
         def call(result)
-          plan = result.context[:plan] || Plan.everyone
-          return result unless plan.scout?
+          plan     = result.context[:plan] || Plan.everyone
+          warnings = warnings(plan)
+          return result unless plan.scout? || warnings.any?
 
           await_refresh
-          Team.record(result, name, run(Team.scout_brief(plan, result), tools: :inherit))
+          Team.record(result, name, run(Team.scout_brief(plan, result, warnings), tools: :inherit))
         rescue StandardError => e
           result.with_context(name.to_sym, "#{name} failed: #{e.class}: #{e.message}")
+        end
+
+        # The gate's warning signs, on a plan that leaves alternatives to
+        # them, said on the plan line either way.
+        #
+        # @param plan [Plan]
+        # @return [Array<String>] none unless the plan is "consider"
+        def warnings(plan)
+          return [] unless plan.consider? && gate
+
+          gate.reasons(plan.symbols).tap do |found|
+            observer&.notice(found.empty? ? "no warning signs; no alternatives" : "scout steps in: #{found.join('; ')}")
+          end
         end
 
         # Waits for a startup refresh still going, saying so on the plan line.
