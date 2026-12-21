@@ -122,6 +122,17 @@ sqa-advisor --preload --refetch PAAS HL AG SLV
 Each history is downloaded again into a scratch store and replaces the stored
 one only if it is longer, so a failed or short refetch never loses bars.
 
+### Refreshing the store at startup
+
+When the interactive advisor starts, it brings every stock already in
+`sqa.db` up to date in a background thread (`SQA::Refresh`: Alpaca, up to
+100 tickers a request). Stocks that already have the last completed trading
+session are skipped. The prompt comes up at once, the banner's "Market store"
+line says what is happening, and a line before your next answer says how the
+refresh ended. It needs `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY`; without
+them the store is left as it is. `--no-refresh` turns it off. A refresh still
+going when you quit is stopped, keeping whole batches only.
+
 ### MCP servers (your own browser, apps and logins)
 
 The advisor can use tools from [MCP](https://modelcontextprotocol.io) servers,

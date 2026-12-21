@@ -1,4 +1,10 @@
 ## [Unreleased]
+- At startup the interactive advisor brings every stock in the market store
+  up to date in a background thread (`StoreRefresh`, running sqa's
+  `SQA::Refresh` over its own connection to `sqa.db`), so screens across the
+  whole store see the latest bars. Needs Alpaca's keys; `--no-refresh` turns
+  it off. The banner's "Market store" line says what is happening, and the
+  result is shown once, before the next answer.
 - Analyst skills: eight AgentSkills-format skills
   (`lib/sqa/advisor/skills/<name>/SKILL.md`) adapted from the training
   manuals beside them, given to the robots as robot_lab template skills

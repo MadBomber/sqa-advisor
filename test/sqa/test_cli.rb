@@ -94,8 +94,43 @@ class TestCLI < Minitest::Test
 
   def test_banner_shows_model_in_a_box
     lines = cli(["-m", "test-model"]).banner.lines.map(&:chomp)
-    assert_equal 7, lines.size
+    assert_equal 8, lines.size
     assert_includes lines[2], "Model: test-model"
     assert_equal 1, lines.map(&:size).uniq.size
+  end
+  KEYS = { "APCA_API_KEY_ID" => "id", "APCA_API_SECRET_KEY" => "secret" }.freeze
+
+  # Stands in for StoreRefresh: hands out one report.
+  class FakeRefresh
+    def initialize(result) = @result = result
+
+    def report = @result.tap { @result = nil }
+  end
+
+  # Stands in for the team, for a reset.
+  class FakeAgent
+    def reset = nil
+  end
+
+  def test_refresh_is_on_unless_turned_off
+    assert cli.options[:refresh]
+    refute cli(["--no-refresh"]).options[:refresh]
+  end
+
+  def test_banner_says_what_happens_to_the_market_store
+    assert_includes cli([], KEYS).banner, "Market store: refreshing in the background"
+    assert_includes cli(["--no-refresh"], KEYS).banner, "Market store: not refreshed (--no-refresh)"
+    assert_includes cli.banner, "Market store: not refreshed (APCA_API_KEY_ID and APCA_API_SECRET_KEY not set)"
+  end
+
+  def test_the_refresh_result_is_shown_once_before_the_next_input
+    out    = StringIO.new
+    c      = SQA::Advisor::CLI.new([], out:, err: StringIO.new, env: KEYS)
+    result = SQA::Advisor::StoreRefresh::Result.new(summary: "updated 3.", error: nil, seconds: 2.0)
+    c.instance_variable_set(:@refresh, FakeRefresh.new(result))
+    c.instance_variable_set(:@agent, FakeAgent.new)
+    2.times { c.send(:dispatch, "reset") }
+
+    assert_equal 1, out.string.scan("Market store refreshed in 2.0 s: updated 3.").size
   end
 end

@@ -19,11 +19,13 @@ module SQA
         @options = parse_options(argv.dup)
         @paint   = Terminal::Painter.new(enabled: options[:color])
         @agent = @stream = @mcp = nil
+        @refresh = StoreRefresh.for(options, env)
       end
 
       def parse_options(argv)
         opts   = { model: @env["SQA_ADVISOR_MODEL"], fast_model: @env["SQA_ADVISOR_FAST_MODEL"], debug: false,
-                   preload_mode: :update, color: color_terminal?, open: false, skills: Team::Skills.enabled?(@env),
+                   preload_mode: :update, color: color_terminal?, open: false, refresh: true,
+                   skills: Team::Skills.enabled?(@env),
                    mcp_config: McpServers.config_path(@env), provider: @env["SQA_ADVISOR_PROVIDER"] }
         parser = option_parser(opts)
         parser.parse!(argv)
@@ -47,6 +49,8 @@ module SQA
         parser.on("--refetch", "With --preload: download whole histories again, keeping them only if longer") do
           opts[:preload_mode] = :refetch
         end
+        parser.on("--[no-]refresh", "Bring every stored stock's daily bars up to date in the background " \
+                                    "at startup (default: on; needs Alpaca's keys)") { |on| opts[:refresh] = on }
         parser.on("--mcp-config PATH", "MCP servers file (default: #{opts[:mcp_config]})") { |path| opts[:mcp_config] = path }
         parser.on("--no-mcp", "Start no MCP servers") { opts[:mcp_config] = nil }
         parser.on("--mcp-server", "Serve the advisor's tools over MCP on stdio (used by --provider claude_code)") do
@@ -100,6 +104,7 @@ module SQA
              ["Model: #{main}  ·  fast: #{fast}"],
              ["Team: planner → #{Team.specialist_names.join(', ')} → writer"],
              ["Skills: #{options[:skills] ? "on (#{Team::Skills.names.size})" : 'off'}"],
+             ["Market store: #{@refresh.state}"],
              *[@mcp&.banner_line].compact.map { [it] },
              ["Commands: reset · exit   (Ctrl+C stops an answer, Ctrl+D quits)", :dim]])
       end
@@ -151,13 +156,14 @@ module SQA
       def start_session
         @mcp = start_mcp
         @agent = build_agent
+        @refresh.start
         greet
         repl
       rescue StandardError => e
         @err.puts(@paint.call("Failed to start SQA Advisor: #{e.message}", :red))
         1
       ensure
-        @mcp&.close
+        [@refresh, @mcp].compact.each(&:close)
       end
 
       def greet
@@ -207,6 +213,7 @@ module SQA
       def dispatch(input)
         return if input.empty?
 
+        @refresh.report&.then { notice(it.line, it.style) } # how the startup refresh ended, once
         command_for(input) == :reset ? reset_conversation : answer(input)
         @out.puts
       end
