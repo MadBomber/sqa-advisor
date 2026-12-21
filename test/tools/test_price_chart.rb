@@ -52,6 +52,20 @@ class TestPriceChart < Minitest::Test
     assert_equal "Chart Test Corp", @renderer.spec.dig("title", "subtitle").split("  ·  ").first
   end
 
+  def test_indicators_get_panels_and_their_latest_values
+    result = JSON.parse(@tool.execute(symbol: "chrt", range: "3mo", indicators: "bbands,rsi,macd"))
+
+    assert_equal 4, @renderer.spec["vconcat"].size
+    assert_includes result["indicators"].keys, "RSI 14"
+    assert_includes result["indicators"].keys, "BB 20 upper"
+    refute_nil result["indicators"]["MACD signal"]
+  end
+
+  def test_no_indicators_leaves_them_out_and_bad_names_come_back_as_text
+    refute JSON.parse(@tool.execute(symbol: "chrt")).key?("indicators")
+    assert_match(/unknown indicator "foo"/, @tool.execute(symbol: "chrt", indicators: "foo"))
+  end
+
   def test_line_chart_without_averages
     result = JSON.parse(@tool.execute(symbol: "CHRT", range: "1y", type: "line", sma: "none"))
 

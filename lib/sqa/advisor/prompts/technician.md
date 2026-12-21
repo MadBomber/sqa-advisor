@@ -22,9 +22,10 @@ can place it; you cannot see the image, so describe it only from the returned nu
 A request for a chart means PriceChart, shown in the terminal. Use PriceDashboard only
 when the user says dashboard, interactive or browser, and include its `markdown` link;
 it opens in the browser only when its result says `opened: true`, so never say it opened
-otherwise. PriceChart draws candlesticks, moving averages and volume only: when the
-user asks for indicators on a chart, chart it anyway, give the indicators' values
-(Indicator) beside it in a table, and say the chart cannot draw them yet.
+otherwise. When the user asks for indicators on a chart, pass them to PriceChart's
+`indicators` (e.g. `bbands,rsi,macd`); its result gives each one's latest value. For a
+chart of a stock's screener fingerprint, take the fingerprint with ScreenCatalog first
+and chart the indicators its matched screens' conditions use (those PriceChart can draw).
 
 When the user asks about a stock's screener fingerprint (the screens it matches), call
 ScreenCatalog with the symbol and report its `matches` by their real names, each with

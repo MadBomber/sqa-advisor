@@ -1,4 +1,11 @@
 ## [Unreleased]
+- `PriceChart` draws indicators: its `indicators` parameter (e.g.
+  `bbands,rsi,macd`) adds Bollinger Bands, EMA, KAMA or Parabolic SAR over the
+  price and RSI, MACD, Stochastic, ADX, ATR, OBV, CCI, Williams %R, MFI or
+  Aroon panels below it (sqa-chart 0.2.0), and its result gives each
+  indicator's latest value. Asked for a chart of a stock's screener
+  fingerprint, the technician charts the indicators its matched screens use.
+  Requires `sqa-chart >= 0.2.0`.
 - Links in answers are clickable terminal hyperlinks (Cmd-click in iTerm2)
   showing only their text, which never wraps, so a long dashboard path no
   longer breaks across lines. With color off they print as `text (url)`.

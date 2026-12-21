@@ -15,7 +15,7 @@ An AI-powered investment advisor: a team of [robot_lab](https://github.com/MadBo
   - Strategy backtests with validation via `SQA::Lab` (`StrategyLab`)
   - A crystal-ball projection by [sqa-cb](../sqa-cb): the moves the stock made around the same date in past years, replayed forward, shrunk by its own backtest, with an 80% range and Bayesian odds (`CrystalBall`)
   - Fair values and financial health scores from SEC EDGAR statements by [sqa-fv](../sqa-fv): DCF, dividend discount, excess return, EPV, Graham Number, Lynch, CAPM, WACC, ROIC, Piotroski, Altman Z, Beneish, each with its assumptions and their source (`FairValue`; needs `SEC_USER_AGENT`)
-  - Price charts (candlesticks or a line, moving averages, volume) drawn by [sqa-chart](../sqa-chart) and shown inline in the report under iTerm2 (`PriceChart`)
+  - Price charts (candlesticks or a line, moving averages, volume, and indicators such as Bollinger Bands, RSI, MACD, Stochastic, ADX or Aroon in panels below the price) drawn by [sqa-chart](../sqa-chart) and shown inline in the report under iTerm2 (`PriceChart`)
   - Interactive HTML technical dashboards from sqa-chart, opened in a browser from a link in the report, or automatically with `--open` (`PriceDashboard`)
   - Prices from SQA's market store (the latest stored close and its date), with Yahoo's live quote added when it answers
   - Company info, financial statements, dividends, analyst ratings and news from Yahoo Finance, falling back on their own to Finviz's quote page (no key), SEC EDGAR filings (`SEC_USER_AGENT`), Alpaca news (`APCA_API_KEY_ID` + `APCA_API_SECRET_KEY`), Alpha Vantage (`AV_API_KEY`) and Financial Modeling Prep (`FMP_API_KEY`); each answer names the source that answered

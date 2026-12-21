@@ -17,7 +17,10 @@ module SQA
 
         description "Draw a price chart for one stock from SQA's stored daily bars: candlesticks " \
                     "(or a close-price line) with moving averages over a volume panel, saved as a " \
-                    "PNG. To show it, put the returned `markdown` value in your report on a line by " \
+                    "PNG, optionally with technical indicators: Bollinger Bands, EMA, KAMA and " \
+                    "Parabolic SAR over the price; RSI, MACD, Stochastic, ADX, ATR, OBV, CCI, " \
+                    "Williams %R, MFI and Aroon as panels below it. To show it, put the returned " \
+                    "`markdown` value in your report on a line by " \
                     "itself where the chart belongs; the user's terminal displays it there. You " \
                     "cannot see the image: the result's summary gives its key numbers. Use it when " \
                     "the user asks for a chart, or once per stock in the Technical Analysis section."
@@ -28,17 +31,22 @@ module SQA
                      required: false
         param :sma, desc: "Moving-average periods, comma separated (default: 20,50; 'none' for none)",
                     required: false
+        param :indicators,
+              desc: "Indicators to draw, comma separated, each optionally with a period after an underscore: " \
+                    "#{SQA::Chart::Indicators::CATALOG.keys.join(', ')} (e.g. 'bbands,rsi,macd' or 'rsi_21'; " \
+                    "default: none)",
+              required: false
 
         # @return [String] JSON with the chart path, its Markdown line, and a summary
-        def execute(symbol:, range: "6mo", type: "candle", sma: "20,50")
+        def execute(symbol:, range: "6mo", type: "candle", sma: "20,50", indicators: nil)
           symbol  = symbol.upcase.strip
-          periods = self.class.sma_periods(sma)
-          chart   = build_chart(symbol, range, type, periods)
+          periods = PriceChart.sma_periods(sma)
+          chart   = build_chart(symbol, range, type, periods, indicators.to_s)
           path    = renderer.render(chart.spec, chart_path(symbol, range))
 
           JSON.generate({ symbol: symbol, range: range, chart: path,
                           markdown: "![#{symbol} #{range} price chart](#{path})",
-                          **self.class.summary(chart.records, periods) })
+                          **PriceChart.summary(chart.records, periods), **PriceChart.indicator_values(chart) })
         rescue StandardError => e
           "Error charting #{symbol}: #{e.message}"
         end
@@ -46,10 +54,11 @@ module SQA
         # Refreshes the store for the ticker, then builds its chart over the range.
         #
         # @return [SQA::Chart::PriceChart]
-        def build_chart(symbol, range, type, periods)
+        # @param indicators [String] comma-separated indicator names
+        def build_chart(symbol, range, type, periods, indicators = "")
           refresh_prices(symbol)
           SQA::Chart::PriceChart.new(symbol, days: chart_days(symbol, range), type: self.class.chart_type(type),
-                                             sma: periods, market: market_store)
+                                             sma: periods, indicators:, market: market_store)
         end
 
         # @return [SQA::Chart::Renderer]
@@ -96,6 +105,16 @@ module SQA
               period_high: records.map { it["high"] }.max.round(2),
               period_low: records.map { it["low"] }.min.round(2),
               moving_averages: moving_averages(last, periods) }
+          end
+
+          # @param chart [SQA::Chart::PriceChart]
+          # @return [Hash] the drawn indicators' latest values, under :indicators; empty for none
+          def indicator_values(chart)
+            fields = chart.indicators.flat_map(&:fields)
+            return {} if fields.empty?
+
+            last = chart.records.last
+            { indicators: fields.to_h { [it, last[it]&.round(2)] } }
           end
 
           # @return [Float] Percent change from `from` to `to`, two decimals
