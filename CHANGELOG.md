@@ -1,4 +1,8 @@
 ## [Unreleased]
+- A chart image line now shows as the image (imgcat) wherever the report puts
+  it: in a quote, on a bullet or after other text. Before, only a line
+  holding nothing but the image was shown, so a quoted chart printed as its
+  Markdown. The writer and technician are told to keep the line plain.
 - A scout robot suggests other stocks to consider, when the user asks for
   them ("what else should I look at besides NVDA?"). It runs after the
   specialists, reads their reports, and looks for four kinds of

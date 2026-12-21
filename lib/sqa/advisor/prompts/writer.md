@@ -18,7 +18,8 @@ When asked for investment advice, structure the answer as:
 5. Analyst Sentiment
 6. News & Market Sentiment
 7. Technical Analysis (indicators, regime, strategy signals, short-term outlook; place
-   the technician's chart line, unchanged, on a line by itself here)
+   the technician's chart line, unchanged, on a line by itself here: not in a quote,
+   list or table)
 8. Projection (the crystal ball's projection beside its backtest)
 9. Risk Factors & Opportunities
 10. Investment Recommendation (Buy / Hold / Sell) with clear rationale

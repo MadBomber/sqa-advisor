@@ -174,6 +174,27 @@ class TestTerminalImages < Minitest::Test
     end
   end
 
+  def test_an_image_in_a_quote_or_bullet_is_shown_inline
+    shown = []
+    Tempfile.create(["chart", ".png"]) do |file|
+      md, out = stream(->(path) { shown << path })
+      md.write("> ![LUMN 1y price chart](#{file.path})\n- ![LUMN](#{file.path})\n").flush
+
+      assert_equal [file.path, file.path], shown
+      assert_equal "", out.string
+    end
+  end
+
+  def test_text_beside_an_image_is_printed_before_it
+    shown = []
+    Tempfile.create(["chart", ".png"]) do |file|
+      md, out = stream(->(path) { (shown << path) && out.puts("[image]").nil? })
+      md.write("Chart: ![IBM](#{file.path}) above\n").flush
+
+      assert_equal "Chart: above\n[image]\n", out.string
+    end
+  end
+
   def test_missing_image_file_prints_the_markdown
     md, out = stream(->(_path) { flunk "should not display" })
     md.write("![IBM chart](/no/such/chart.png)\n").flush

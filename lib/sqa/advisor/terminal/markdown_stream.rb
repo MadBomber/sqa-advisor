@@ -11,7 +11,9 @@ module SQA
       class MarkdownStream
         FENCE     = /\A\s*```/
         HRULE     = /\A\s*([-*_])(\s*\1){2,}\s*\z/
-        IMAGE     = /\A\s*!\[([^\]]*)\]\(([^)\s]+\.png)\)\s*\z/i
+        IMAGE     = /!\[([^\]]*)\]\(([^)\s]+\.png)\)/i
+        # A line with its images taken out that holds only Markdown markers.
+        LEFTOVER  = /\A[\s>*+-]*\z/
 
         # Line patterns and the private method that renders each; the first match wins.
         BLOCKS = [
@@ -83,6 +85,13 @@ module SQA
           SPANS.reduce(text) { |styled, (pattern, style)| style_span(styled, pattern, style) }
         end
 
+        # @param line [String]
+        # @return [Array<String>] the line's `![alt](file.png)` spans whose file exists
+        def self.image_files(line)
+          line.to_enum(:scan, IMAGE).map { Regexp.last_match }
+              .select { File.file?(it[2]) }.map { it[0] }
+        end
+
         private
 
         def inline_row(row)
@@ -103,14 +112,25 @@ module SQA
           emit(render_line(line))
         end
 
-        # Draws a lone `![alt](file.png)` line as the image itself when an
-        # image display is set and the file exists.
+        # Draws each `![alt](file.png)` in a line as the image itself when an
+        # image display is set and the file exists, wherever the image sits:
+        # alone, in a quote, on a bullet or after other text. The rest of the
+        # line is printed first; an image that cannot be shown is printed as
+        # its Markdown.
         #
-        # @return [Boolean] true when the image was shown
+        # @return [Array<String>, nil] the images it showed or printed; nil when the line holds none
         def show_image(line)
-          path = @images && line[IMAGE, 2]
-          return false unless path && File.file?(path)
+          images = MarkdownStream.image_files(line)
+          return if @images.nil? || images.empty?
 
+          rest = images.reduce(line) { |text, image| text.sub(image, "") }
+          emit(render_line(rest.rstrip)) unless rest.match?(LEFTOVER)
+          images.each { |image| display(image[IMAGE, 2]) || emit(image) }
+        end
+
+        # @param path [String] a PNG file
+        # @return [Boolean] true when the image was shown
+        def display(path)
           @out.flush if @out.respond_to?(:flush)
           @images.call(path) ? true : false
         rescue StandardError
