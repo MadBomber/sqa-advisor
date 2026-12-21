@@ -1,4 +1,11 @@
 ## [Unreleased]
+- Links in answers are clickable terminal hyperlinks (Cmd-click in iTerm2)
+  showing only their text, which never wraps, so a long dashboard path no
+  longer breaks across lines. With color off they print as `text (url)`.
+- The technician can read a stock's screener fingerprint (`ScreenCatalog`)
+  and reports real screen names. A chart request now means the PNG chart in
+  the terminal; the dashboard only when the user asks for one. The writer no
+  longer narrates its work or claims a dashboard opened when it did not.
 - Tables are easier to read: a cell holding only a dash is drawn empty, and a
   lone small checkmark is drawn as ✅. An alignment row with short dashes
   (`:-:`) is no longer drawn as a row of the table. The writer is told the

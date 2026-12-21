@@ -23,7 +23,10 @@ module SQA
           [/\A(\s*)(\d+[.)])\s+(.*)\z/, :render_item]
         ].freeze
 
-        # Inline spans, applied in order: `code`, **bold** / __bold__, *italic*.
+        # A Markdown link, not an image: [text](url).
+        LINK = /(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/
+
+        # Inline spans, applied in order after links: `code`, **bold** / __bold__, *italic*.
         SPANS = [
           [/`([^`]+)`/, :green],
           [/\*\*(.+?)\*\*|__(.+?)__/, :bold],
@@ -80,9 +83,10 @@ module SQA
           Table.new(rows, painter: @paint, width: @width).render || lines.map { |line| inline(line) }
         end
 
-        # Applies the inline SPANS.
+        # Turns links into terminal hyperlinks, then applies the inline SPANS.
         def inline(text)
-          SPANS.reduce(text) { |styled, (pattern, style)| style_span(styled, pattern, style) }
+          linked = text.gsub(LINK) { @paint.link(Regexp.last_match(1), Regexp.last_match(2)) }
+          SPANS.reduce(linked) { |styled, (pattern, style)| style_span(styled, pattern, style) }
         end
 
         # @param line [String]

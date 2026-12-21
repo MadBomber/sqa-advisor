@@ -7,7 +7,8 @@ module SQA
     # Terminal presentation for the interactive CLI: ANSI styling, a streaming
     # Markdown renderer and a one-line-per-call tool reporter.
     module Terminal
-      ANSI_PATTERN = /\e\[[0-9;]*m/
+      # SGR styling codes and OSC 8 hyperlink codes: both take no columns.
+      ANSI_PATTERN = /\e\[[0-9;]*m|\e\]8;;[^\e]*\e\\/
       MAX_WIDTH    = 110
 
       # Wraps text in ANSI SGR codes. With `enabled: false` it returns text
@@ -31,6 +32,19 @@ module SQA
           "\e[#{sgr(styles, 0)}m#{text}\e[#{sgr(styles, 1)}m"
         end
 
+        # A hyperlink the terminal opens on Cmd-click (OSC 8), showing only
+        # the text, styled as a link. Its spaces do not break, so word wrap
+        # keeps it on one line. With color off: "text (url)".
+        #
+        # @param text [String]
+        # @param url [String]
+        # @return [String]
+        def link(text, url)
+          return "#{text} (#{url})" unless enabled
+
+          "\e]8;;#{url}\e\\#{call(text.tr(' ', "\u00A0"), :cyan, :underline)}\e]8;;\e\\"
+        end
+
         private
 
         # index 0: the codes that switch styles on; 1: the codes that switch them off
@@ -40,7 +54,7 @@ module SQA
       end
 
       WIDE    = /\p{Emoji_Presentation}|\uFE0F|\p{Han}|\p{Hiragana}|\p{Katakana}|\p{Hangul}/
-      TOKENS  = /\e\[[0-9;]*m|\X/
+      TOKENS  = /#{ANSI_PATTERN}|\X/
       SPACES  = / +/
 
       module_function

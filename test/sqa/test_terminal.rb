@@ -10,9 +10,10 @@ class TestTerminal < Minitest::Test
     Terminal::Painter.new(enabled: false)
   end
 
-  def stream(width: 80)
-    out = StringIO.new
-    [Terminal::MarkdownStream.new(out: out, painter: plain, width: width), out]
+  def stream(width: 80, enabled: false)
+    out     = StringIO.new
+    painter = enabled ? Terminal::Painter.new(enabled: true) : plain
+    [Terminal::MarkdownStream.new(out: out, painter: painter, width: width), out]
   end
 
   # --- Painter / width -----------------------------------------------------
@@ -58,6 +59,28 @@ class TestTerminal < Minitest::Test
     assert_equal "─" * 10, md.render_line("---")
     assert_equal "• item", md.render_line("- item")
     assert_equal "▌ note", md.render_line("> note")
+  end
+
+  def test_links_become_terminal_hyperlinks_that_never_wrap
+    md, out = stream(enabled: true, width: 30)
+    md.write("See [T 1Y Interactive Dashboard](file:///tmp/a/very/long/path/t-1y.html) now\n").flush
+    line = out.string.lines.find { it.include?("\e]8;;") }
+
+    assert_includes line, "\e]8;;file:///tmp/a/very/long/path/t-1y.html\e\\"
+    assert_includes line, "T\u00A01Y\u00A0Interactive\u00A0Dashboard"
+    refute_includes out.string, "](file:"
+  end
+
+  def test_links_without_color_show_their_url
+    painter = SQA::Advisor::Terminal::Painter.new(enabled: false)
+
+    assert_equal "site (https://x.io)", painter.link("site", "https://x.io")
+  end
+
+  def test_image_markdown_is_not_taken_for_a_link
+    md, = stream
+
+    assert_equal "![T](/no/such.png)", md.inline("![T](/no/such.png)")
   end
 
   def test_table_is_aligned_in_a_box

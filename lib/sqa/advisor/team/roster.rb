@@ -38,9 +38,10 @@ module SQA
           name: "technician", template: :technician, user_mcp: false,
           skills: %w[technical-analysis risk-management],
           summary: "technical indicators, market regime, strategy signals, risk (volatility, drawdown, beta, " \
-                   "VaR, stops), price charts and dashboards",
+                   "VaR, stops), price charts and dashboards, a stock's screener fingerprint (the saved " \
+                   "screens it matches today)",
           tools: [Tools::StockTechnicalAnalysis, Tools::Indicator, Tools::RiskMetrics, Tools::PriceChart,
-                  Tools::PriceDashboard]
+                  Tools::PriceDashboard, Tools::ScreenCatalog]
         ),
         Member.new(
           name: "forecaster", template: :forecaster, user_mcp: false,
