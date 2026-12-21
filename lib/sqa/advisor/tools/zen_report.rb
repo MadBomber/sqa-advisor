@@ -58,7 +58,7 @@ module SQA
         # @return [Hash]
         def rating(overview)
           insight = overview[:insight].to_h
-          { zen_rating: insight.slice(*::SQA::WallStreetZen::Catalog::ZEN_RATING),
+          { zen_rating: ::SQA::WallStreetZen::Catalog.zen_rating(insight),
             valuation: valuation(insight), price_change: rounded(overview[:recent_price].to_h),
             industry: overview.dig(:company, :industry_name),
             next_earnings_date: present(overview[:next_earnings_announcement_date]),

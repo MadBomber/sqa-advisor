@@ -22,8 +22,8 @@
   rate limit no longer closes them. Alpha Vantage answers are memoized,
   paced, and redacted (its daily-limit message quotes the API key).
 - New `WallStreetZen` tool (data analyst), through `SQA::WallStreetZen`
-  (needs the sqa release that adds it): the Zen Rating and its component
-  grades, WallStreetZen's fair value and the upside to it, valuation
+  (needs the sqa release that adds it): the Zen Rating as a recommendation
+  (strong_buy through strong_sell) with its component grades, WallStreetZen's fair value and the upside to it, valuation
   ratios against industry and market, the analyst consensus and the
   newest ratings with firm, analyst and price target, the track record
   (rank among ~5,600, win rate, average return, Sharpe) of up to five

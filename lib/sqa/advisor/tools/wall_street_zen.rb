@@ -17,8 +17,11 @@ module SQA
                    "Zen Rating are WallStreetZen's own models. A track record's average_return and win_rate " \
                    "come from the analyst's past ratings. Signed out, the newest ratings are locked (no names)."
 
-        description "WallStreetZen's view of a stock. rating: the Zen Rating (A-F overall and per component: " \
-                    "value, growth, momentum, sentiment, safety, financials, AI), WallStreetZen's fair value " \
+        description "WallStreetZen's view of a stock. rating: the Zen Rating (strong_buy, buy, hold, sell or " \
+                    "strong_sell overall, from WallStreetZen's rank of ~4,600 stocks: top 5%, next 15%, " \
+                    "middle 60%, next 15%, bottom 5%; A-F per component: value, growth, momentum, " \
+                    "sentiment, safety, financials, AI) and the Zen Score (average of five 0-100 " \
+                    "category scores, each the share of its checks passed), WallStreetZen's fair value " \
                     "and the upside to it, P/E, forward P/E, PEG against industry and market, recent price " \
                     "change, next earnings and dividend dates. analysts: consensus (buy/hold/sell counts, " \
                     "mean/high/low price target) and the newest analyst ratings with firm, analyst and price " \

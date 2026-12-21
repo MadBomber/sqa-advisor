@@ -74,7 +74,7 @@ class TestWallStreetZen < Minitest::Test
   def test_rating_section
     rating = run_tool(sections: "rating")["rating"]
 
-    assert_equal({ "zen_rating_grade" => "B", "zen_score" => 87, "safety_component_grade" => "D" }, rating["zen_rating"])
+    assert_equal({ "zen_rating" => "buy", "zen_score" => 87, "safety_component_grade" => "D" }, rating["zen_rating"])
     assert_equal({ "price" => 137.77, "fair_value" => 229.0544, "below_fair_value" => true, "pe" => 14.7348,
                    "fair_value_upside" => 0.6626 }, rating["valuation"])
     assert_equal({ "date" => "2026-12-18", "price_change1w" => 0.1073 }, rating["price_change"])
