@@ -1,4 +1,6 @@
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-21
 - `PriceChart` can also draw Donchian channels, linear regression and its
   slope (`donchian`, `linearreg`, `linearreg_slope`), the indicators behind
   the `twenty_day_breakout` and `rising_regression` screens.
@@ -89,6 +91,8 @@
   transactions with SEC links, next earnings date, peers and ETFs holding
   the stock, from Finviz through `SQA::Finviz` (needs the sqa release
   that adds it).
+
+## [0.2.1] - 2026-12-13
 - Require `sqa >= 0.0.39`, the first released `sqa` with the SQLite market
   store and `SQA::Lab` (the earlier `>= 0.4.0` floor named a version that
   was never released).
