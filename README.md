@@ -6,8 +6,9 @@ An AI-powered investment advisor: a team of [robot_lab](https://github.com/MadBo
 
 - **Conversational REPL** — interactive `sqa-advisor` CLI with readline history
 - **A robot team** — a planner picks the specialists a request needs (data analyst, valuation analyst, technician, forecaster), they work in parallel with their own tools, and a writer composes the answer
-- **22 tools**, each owned by one specialist:
+- **23 tools**, each owned by one specialist:
   - Fundamental data: price, company info, income statement, balance sheet, cash flow, dividends, analyst recommendations, news sentiment, short interest / ownership / insider trades (`MarketSentiment`, from Finviz)
+  - WallStreetZen's view (`WallStreetZen`): Zen Rating and fair value, analyst consensus with the newest ratings and each analyst's track record (rank, win rate, average return), consensus EPS and revenue forecasts, top shareholders
   - Technical analysis: RSI, SMA, EMA, MACD, Bollinger Bands, ATR, Stochastic, OBV, market regime detection, strategy signals, and 52-week range / trailing returns
   - Any of ~130 TA-Lib indicators by name, including candlestick patterns (`Indicator`)
   - Risk metrics via `SQA::RiskManager`: volatility, max drawdown, Sharpe/Sortino/Calmar, VaR/CVaR, beta vs a benchmark, ATR stop (`RiskMetrics`)
@@ -186,7 +187,7 @@ parallel specialists never reach each other's tools.
 
 ### Serving the tools over MCP
 
-`sqa-advisor --mcp-server` serves all 22 tools over MCP stdio, for any MCP
+`sqa-advisor --mcp-server` serves all 23 tools over MCP stdio, for any MCP
 client (Claude Code, Claude Desktop, ...).
 
 ### Programmatic use

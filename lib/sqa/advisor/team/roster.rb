@@ -19,11 +19,12 @@ module SQA
           skills: %w[source-evaluation financial-statements business-and-industry macro-context],
           summary: "price (from SQA's market store), company profile, income statement, balance sheet, " \
                    "cash flow, dividends, analyst ratings and targets, news sentiment, short interest, " \
-                   "ownership and insider trades, background and " \
+                   "ownership and insider trades, Zen Rating, WallStreetZen fair value, analysts' track records, " \
+                   "consensus EPS and revenue forecasts, background and " \
                    "web lookups, currency conversion",
           tools: [Tools::StockPrice, Tools::StockInfo, Tools::IncomeStatement, Tools::BalanceSheet,
                   Tools::CashFlow, Tools::StockDividends, Tools::StockRecommendations, Tools::StockNewsSentiment,
-                  Tools::MarketSentiment,
+                  Tools::MarketSentiment, Tools::WallStreetZen,
                   Tools::Wikipedia, Tools::WebSearch, Tools::CurrencyConverter, Tools::Calculator, Tools::DateTool]
         ),
         Member.new(

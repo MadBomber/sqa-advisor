@@ -25,6 +25,12 @@ module NoFinvizInTests
 end
 SQA::Finviz.singleton_class.prepend(NoFinvizInTests)
 
+# WallStreetZen likewise; a test that wants it stubs the tool's zen_page and zen_analyst.
+module NoWallStreetZenInTests
+  def fetch(*, **) = raise("WallStreetZen is not reachable from tests")
+end
+SQA::WallStreetZen.singleton_class.prepend(NoWallStreetZenInTests)
+
 # The price tools read and write SQA's market store, which resolves through
 # SQA.config.data_dir -- and SQA_DATA_DIR commonly points at a real sqa.db.
 # Point the whole suite at a throwaway directory so no test can touch it,

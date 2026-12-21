@@ -72,7 +72,7 @@ class TestTeam < Minitest::Test
   def test_roster_tools_cover_the_registry_once
     assert_equal Team::TOOLS.uniq, Team::TOOLS
     assert_includes Team::TOOLS, SQA::Advisor::Tools::FairValue
-    assert_equal 22, Team::TOOLS.size
+    assert_equal 23, Team::TOOLS.size
   end
 
   def test_roster_text_lists_every_specialist

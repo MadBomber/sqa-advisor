@@ -21,6 +21,15 @@
   These tools count their own failures in `FailureGuard`, so a Yahoo
   rate limit no longer closes them. Alpha Vantage answers are memoized,
   paced, and redacted (its daily-limit message quotes the API key).
+- New `WallStreetZen` tool (data analyst), through `SQA::WallStreetZen`
+  (needs the sqa release that adds it): the Zen Rating and its component
+  grades, WallStreetZen's fair value and the upside to it, valuation
+  ratios against industry and market, the analyst consensus and the
+  newest ratings with firm, analyst and price target, the track record
+  (rank among ~5,600, win rate, average return, Sharpe) of up to five
+  analysts behind them, consensus EPS and revenue forecasts, and the
+  largest shareholders. `sections` picks rating, analysts, forecast
+  (default) and ownership.
 - New `MarketSentiment` tool (data analyst): short interest, float,
   insider and institutional ownership and their change, recent insider
   transactions with SEC links, next earnings date, peers and ETFs holding
